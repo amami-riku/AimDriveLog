@@ -77,5 +77,7 @@ dependencies {
     implementation(libs.play.services.location)
     implementation(libs.androidx.car.app)
     implementation(libs.androidx.webkit)
+    // androidx.car.app が古い Fragment を引き込むので、新しい版を明示する
+    implementation(libs.androidx.fragment)
     testImplementation(libs.junit)
 }
