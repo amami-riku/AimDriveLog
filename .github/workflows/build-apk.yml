@@ -51,6 +51,15 @@ jobs:
           name: AimDriveLog-apk
           path: out/*.apk
 
+      - name: 試作版をプレリリースに置く(main 以外のブランチ)
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/AimDriveLog-*.apk out/AimDriveLog-preview.apk
+          gh release delete preview --yes --cleanup-tag || true
+          gh release create preview out/AimDriveLog-preview.apk --prerelease --target "$GITHUB_SHA" --title "AimDriveLog 試作版(${GITHUB_REF_NAME})" --notes "ブランチ ${GITHUB_REF_NAME} のコミット ${GITHUB_SHA::7} からビルドした試作版のAPKです。マージ前の動作確認用です。"
+
       - name: 最新版をリリースに置く(main のみ)
         if: github.ref == 'refs/heads/main'
         env:
@@ -58,4 +67,4 @@ jobs:
         run: |
           cp out/*.apk out/AimDriveLog.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest out/AimDriveLog.apk --title "AimDriveLog 最新版" --notes "main の最新コミット ${GITHUB_SHA::7} からビルドしたAPKです。スマホでこのページを開き、AimDriveLog.apk をダウンロードしてインストールしてください。"
+          gh release create latest out/AimDriveLog.apk --target "$GITHUB_SHA" --title "AimDriveLog 最新版" --notes "main の最新コミット ${GITHUB_SHA::7} からビルドしたAPKです。スマホでこのページを開き、AimDriveLog.apk をダウンロードしてインストールしてください。"
