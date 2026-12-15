@@ -133,6 +133,6 @@ window.stage={
 };
 layout();
 drawBg();
-setTimeout(()=>{layout();const r=$('cv').getBoundingClientRect();if(r.width<10||r.height<10)report('背景の大きさが0です('+innerWidth+'×'+innerHeight+')');},1500);
+setTimeout(()=>{layout();const r=$('cv').getBoundingClientRect();if(r.width<10||r.height<10||$('ia').clientHeight<10)report('背景の大きさが0です('+innerWidth+'×'+innerHeight+')');},1500);
 window.AimStage&&AimStage.onReady();
 </script></body></html>

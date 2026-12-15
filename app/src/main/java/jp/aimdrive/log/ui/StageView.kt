@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -89,6 +90,9 @@ fun StageView(state: StageState, onSwipe: (Int) -> Unit, modifier: Modifier = Mo
             .addPathHandler("/vehicles/", WebViewAssetLoader.InternalStoragePathHandler(context, StageAssets.vehicleDir(context)))
             .build()
         WebView(context).apply {
+            // 大きさを親いっぱいにする。WRAP_CONTENT のままだと、WebView はページの高さを
+            // 中身の高さ(すべて絶対配置なので 0)として扱い、背景が高さ 0 で描かれて真っ暗になる。
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.parseColor("#111111"))
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
