@@ -43,6 +43,12 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;color:#fff;font:1
 </section>
 <script>
 const $=id=>document.getElementById(id);
+// 読み込めなかった画像やスクリプトのエラーをアプリに知らせる(画面に表示して原因を調べるため)
+const report=m=>{try{window.AimStage&&AimStage.onError(String(m));}catch(e){}};
+window.addEventListener('error',e=>{if(e.target&&e.target.tagName==='IMG')report('読めない画像: '+(e.target.getAttribute('src')||''));else report('スクリプトのエラー: '+e.message+' ('+(e.lineno||'')+')');},true);
+// 背景キャンバスの大きさ: 幅 = max(枠の幅, min(枠の高さ×1.5, 枠の幅×1.9))、縦横比 3:2、下ぞろえ
+function layout(){const ia=$('ia'),cv=$('cv'),W=ia.clientWidth,H=ia.clientHeight;if(!W||!H)return;const w=Math.max(W,Math.min(H*1.5,W*1.9));cv.style.width=w+'px';cv.style.height=(w*2/3)+'px';}
+addEventListener('resize',layout);
 // 表示の状態。アプリ側(Kotlin)から stage.set({...}) で変える。
 const S={theme:'pop',time:'auto',wx:'sunny',pref:'none',dir:'left',road:'show',running:false,ry:0,rr:0,adj:false,loc:'',temp:null,tag:false,real:{},car:'car.webp'};
 const THN={real:'リアル',pop:'ポップ',modern:'モダン',fancy:'ファンシー',none:'なし'};
@@ -125,6 +131,8 @@ window.stage={
   if(bg)drawBg();else{applyRoad();$('loc').textContent=S.loc||'';$('wxi').classList.toggle('off',S.temp===null||S.temp===undefined);$('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';$('tag').style.display=S.tag?'':'none';}},
  toast
 };
+layout();
 drawBg();
+setTimeout(()=>{layout();const r=$('cv').getBoundingClientRect();if(r.width<10||r.height<10)report('背景の大きさが0です('+innerWidth+'×'+innerHeight+')');},1500);
 window.AimStage&&AimStage.onReady();
 </script></body></html>
