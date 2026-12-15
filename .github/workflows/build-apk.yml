@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -38,6 +38,7 @@ jobs:
           # Kotlin/Gradle のエラーを GitHub の注釈に変換(ログを開かなくても原因が見えるように)
           grep -E '^e: ' build.log | head -40 | sed -E 's#^e: file://'"$GITHUB_WORKSPACE"'/([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#; t; s#^e: (.*)#::error::\1#' || true
           grep -E -A12 '^\* What went wrong:' build.log | tr '\n' ' ' | sed -E 's#^(.*)$#::error::\1#' | cut -c1-3000 || true
+          grep -E ': Error: ' build.log | head -30 | sed -E 's#^(.*)$#::error::\1#' || true
           grep -E 'FAILED|AAPT|error:' build.log | grep -v '^e: ' | head -20 | sed -E 's#^(.*)$#::error::\1#' || true
 
       - name: APKの名前をそろえる
