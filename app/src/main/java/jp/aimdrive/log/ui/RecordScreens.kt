@@ -1,0 +1,382 @@
+package jp.aimdrive.log.ui
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import jp.aimdrive.log.data.Fuel
+import jp.aimdrive.log.data.GasTypes
+import jp.aimdrive.log.data.MAX_VEHICLES
+import jp.aimdrive.log.data.Maintenance
+import jp.aimdrive.log.data.Vehicle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Locale
+
+@Composable
+private fun RecordRow(title: String, sub: String, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0x12FFFFFF), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(title, color = Color.White, fontWeight = FontWeight.Bold)
+        if (sub.isNotEmpty()) Text(sub, color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+    }
+}
+
+/** 数字の入力欄の文字 → 数値 */
+private fun String.toIntOrNullLoose() = replace(",", "").trim().toIntOrNull()
+private fun String.toDoubleOrNullLoose() = replace(",", "").trim().toDoubleOrNull()
+
+// ---------- 整備記録 ----------
+
+@Composable
+fun MaintenanceScreen(vm: MainViewModel, item: String) {
+    val vehicle by vm.vehicle.collectAsState()
+    val odoNow by vm.currentOdo.collectAsState()
+    val flow = remember(vehicle?.id, item) { vehicle?.let { vm.db.maintenance().observeItem(it.id, item) } ?: flowOf(emptyList()) }
+    val list by flow.collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<Maintenance?>(null) }
+    var date by remember { mutableStateOf(Fmt.dayStart(System.currentTimeMillis())) }
+    var odo by remember { mutableStateOf(odoNow) }
+    var note by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun reset() { editing = null; date = Fmt.dayStart(System.currentTimeMillis()); odo = odoNow; note = "" }
+
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetHeader("${item}の記録", "‹ 閉じる") { vm.show(null) }
+        Text(if (editing == null) "新しい記録" else "記録の編集", color = Green, fontWeight = FontWeight.Bold)
+        FieldLabel("整備年月日")
+        DateTimeDrums(date, { date = Fmt.dayStart(it) }, withTime = false)
+        FieldLabel("整備時ODO")
+        OdoDrums(odo) { odo = it }
+        TextIn("備考", note, { note = it }, singleLine = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editing != null) {
+                PillButton("削除", BtnKind.Danger, Modifier.weight(1f)) {
+                    val e = editing ?: return@PillButton
+                    scope.launch { vm.db.maintenance().delete(e); reset(); vm.toast("削除しました") }
+                }
+            }
+            PillButton(if (editing == null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null) vm.show(null) else reset() }
+            PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
+                val v = vehicle ?: return@PillButton
+                scope.launch {
+                    val e = editing
+                    if (e == null) vm.db.maintenance().insert(Maintenance(vehicleId = v.id, date = date, odo = odo, item = item, note = note))
+                    else vm.db.maintenance().update(e.copy(date = date, odo = odo, note = note))
+                    reset(); vm.toast("保存しました")
+                }
+            }
+        }
+        if (list.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("これまでの記録(タップで編集)", color = Muted, fontSize = 12.sp)
+            list.forEach { m ->
+                RecordRow("${Fmt.date(m.date)}  ODO ${m.odo?.let { Fmt.odo(it) } ?: "-"} km", m.note) {
+                    editing = m; date = m.date; odo = m.odo ?: 0; note = m.note
+                }
+            }
+        }
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+// ---------- 給油記録 ----------
+
+@Composable
+fun FuelScreen(vm: MainViewModel) {
+    val vehicle by vm.vehicle.collectAsState()
+    val odoNow by vm.currentOdo.collectAsState()
+    val flow = remember(vehicle?.id) { vehicle?.let { vm.db.fuel().observe(it.id) } ?: flowOf(emptyList()) }
+    val list by flow.collectAsState(initial = emptyList())
+    var editing by remember { mutableStateOf<Fuel?>(null) }
+    var date by remember { mutableStateOf(Fmt.dayStart(System.currentTimeMillis())) }
+    var place by remember { mutableStateOf("") }
+    var odo by remember { mutableStateOf(odoNow) }
+    var gas by remember { mutableStateOf(GasTypes.all.first()) }
+    var liters by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(list.isEmpty()) {
+        // 前回の給油場所・ガソリン種別を初期値に
+        if (editing == null && place.isEmpty()) list.firstOrNull()?.let { place = it.place; gas = it.gasType }
+    }
+    fun reset() {
+        editing = null; date = Fmt.dayStart(System.currentTimeMillis()); odo = odoNow; liters = ""; price = ""
+        list.firstOrNull()?.let { place = it.place; gas = it.gasType }
+    }
+    val l = liters.toDoubleOrNullLoose()
+    val p = price.toDoubleOrNullLoose()
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetHeader("給油記録", "‹ 閉じる") { vm.show(null) }
+        Text(if (editing == null) "新しい記録" else "記録の編集", color = Green, fontWeight = FontWeight.Bold)
+        FieldLabel("給油年月日")
+        DateTimeDrums(date, { date = Fmt.dayStart(it) }, withTime = false)
+        TextIn("給油場所", place, { place = it })
+        FieldLabel("給油時ODO")
+        OdoDrums(odo) { odo = it }
+        Segmented(GasTypes.all.map { it to it }, gas, { gas = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextIn("給油量(L)", liters, { v -> liters = v.filter { it.isDigit() || it == '.' } }, Modifier.weight(1f), keyboard = KeyboardType.Decimal, note = "小数第2位まで")
+            TextIn("単価(円/L)", price, { v -> price = v.filter { it.isDigit() || it == '.' } }, Modifier.weight(1f), keyboard = KeyboardType.Decimal)
+        }
+        Text("金額 " + if (l != null && p != null) "¥" + "%,d".format(Locale.US, Math.round(l * p)) else "-", color = Muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editing != null) {
+                PillButton("削除", BtnKind.Danger, Modifier.weight(1f)) {
+                    val e = editing ?: return@PillButton
+                    scope.launch { vm.db.fuel().delete(e); reset(); vm.toast("削除しました") }
+                }
+            }
+            PillButton(if (editing == null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null) vm.show(null) else reset() }
+            PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
+                val v = vehicle ?: return@PillButton
+                val lit = l?.let { Math.round(it * 100) / 100.0 }
+                scope.launch {
+                    val e = editing
+                    val f = Fuel(id = e?.id ?: 0, vehicleId = v.id, date = date, place = place, odo = odo, gasType = gas, liters = lit, unitPrice = p)
+                    if (e == null) vm.db.fuel().insert(f) else vm.db.fuel().update(f)
+                    reset(); vm.toast("保存しました")
+                }
+            }
+        }
+        if (list.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text("これまでの記録(タップで編集)", color = Muted, fontSize = 12.sp)
+            list.forEach { f ->
+                RecordRow(
+                    "${Fmt.date(f.date)}  ${f.liters?.let { "%.2f".format(Locale.US, it) } ?: "-"} L  ${f.amountYen?.let { "¥" + "%,d".format(Locale.US, it) } ?: ""}",
+                    listOf(f.place, f.gasType, f.odo?.let { "ODO ${Fmt.odo(it)} km" } ?: "").filter { it.isNotEmpty() }.joinToString("・"),
+                ) {
+                    editing = f; date = f.date; place = f.place; odo = f.odo ?: 0; gas = f.gasType
+                    liters = f.liters?.let { "%.2f".format(Locale.US, it) } ?: ""
+                    price = f.unitPrice?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: ""
+                }
+            }
+        }
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+// ---------- 車両 ----------
+
+@Composable
+fun VehiclesScreen(vm: MainViewModel) {
+    val list by vm.vehicles.collectAsState()
+    val cur by vm.vehicle.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SheetHeader("車両の管理", "‹ 設定") { vm.show(Sheet.Settings) }
+        list.forEach { v ->
+            RecordRow((if (v.id == cur?.id) "● " else "") + v.name.ifEmpty { "(名前なし)" }, listOf(v.maker, v.plate).filter { it.isNotEmpty() }.joinToString("・")) {
+                vm.show(Sheet.VehicleEdit(v.id))
+            }
+        }
+        if (list.size < MAX_VEHICLES) PillButton("車両を追加", BtnKind.Ok, Modifier.fillMaxWidth()) { vm.show(Sheet.VehicleEdit(null)) }
+        else Text("車両は最大${MAX_VEHICLES}台まで登録できます", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun VehicleEditScreen(vm: MainViewModel, vehicleId: Long?) {
+    val ctx = LocalContext.current
+    var v by remember { mutableStateOf<Vehicle?>(if (vehicleId == null) Vehicle() else null) }
+    var year by remember { mutableStateOf("") }
+    var newImage by remember { mutableStateOf<Uri?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val count by vm.vehicles.collectAsState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(vehicleId) {
+        if (vehicleId != null) vm.db.vehicles().get(vehicleId)?.let { v = it; year = it.modelYear?.toString() ?: "" }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) newImage = uri }
+    val preview = remember(newImage, v?.imageFile) {
+        runCatching {
+            newImage?.let { u -> ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } }
+                ?: v?.imageFile?.let { BitmapFactory.decodeFile(File(StageAssets.vehicleDir(ctx), it).path) }
+        }.getOrNull()?.asImageBitmap()
+    }
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetHeader(if (vehicleId == null) "車両の追加" else "車両の編集", "‹ 車両一覧") { vm.show(Sheet.Vehicles) }
+        val cur = v ?: run { Text("読み込み中…", color = Muted); return@Column }
+        TextIn("車両メーカー", cur.maker, { v = cur.copy(maker = it) })
+        TextIn("車両名", cur.name, { v = cur.copy(name = it) })
+        TextIn("登録番号", cur.plate, { v = cur.copy(plate = it) })
+        TextIn("車台番号", cur.chassisNo, { v = cur.copy(chassisNo = it) })
+        TextIn("年式", year, { y -> year = y.filter { it.isDigit() }.take(4) }, keyboard = KeyboardType.Number)
+        FieldLabel("車両画像", "JPG・PNG(透過対応)、1台につき1枚")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(120.dp, 90.dp).background(Color(0x14FFFFFF), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                if (preview != null) Image(preview, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else AssetImage("car.webp", Modifier.fillMaxSize())
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SmallButton("画像を選ぶ") { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                if (preview != null) SmallButton("既定の画像に戻す") { newImage = null; v = cur.copy(imageFile = null) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Android Auto と紐づける", color = Color.White)
+                Text("Android Auto 接続中は、Powerボタンを押すだけで入力画面なしに運行開始を記録します", color = Muted, fontSize = 11.sp)
+            }
+            Switch(cur.androidAutoLinked, { v = cur.copy(androidAutoLinked = it) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("キャンセル", BtnKind.Ng, Modifier.weight(1f)) { vm.show(Sheet.Vehicles) }
+            PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
+                scope.launch {
+                    var saved = cur.copy(modelYear = year.toIntOrNull())
+                    val img = newImage
+                    if (img != null) {
+                        val name = withContext(Dispatchers.IO) { saveVehicleImage(ctx, img) }
+                        if (name != null) {
+                            cur.imageFile?.let { File(StageAssets.vehicleDir(ctx), it).delete() }
+                            saved = saved.copy(imageFile = name)
+                        }
+                    }
+                    if (saved.id == 0L) {
+                        if (vm.db.vehicles().count() >= MAX_VEHICLES) { vm.toast("車両は最大${MAX_VEHICLES}台までです"); return@launch }
+                        val id = vm.db.vehicles().insert(saved)
+                        vm.updateSettings { it.copy(vehicleId = id) }
+                    } else vm.db.vehicles().update(saved)
+                    vm.toast("保存しました")
+                    vm.show(Sheet.Vehicles)
+                }
+            }
+        }
+        if (cur.id != 0L && count.size > 1) {
+            if (!confirmDelete) PillButton("この車両を削除", BtnKind.Danger, Modifier.fillMaxWidth()) { confirmDelete = true }
+            else {
+                Text("この車両の運行記録・整備記録・給油記録もすべて削除されます。よろしいですか?", color = Color(0xFFFFB4A8), fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("やめる", BtnKind.Ng, Modifier.weight(1f)) { confirmDelete = false }
+                    PillButton("削除する", BtnKind.Danger, Modifier.weight(1f)) {
+                        scope.launch {
+                            if (vm.db.drives().running()?.vehicleId == cur.id) { vm.toast("運行中の車両は削除できません"); return@launch }
+                            vm.db.vehicles().delete(cur)
+                            cur.imageFile?.let { File(StageAssets.vehicleDir(ctx), it).delete() }
+                            vm.toast("削除しました")
+                            vm.show(Sheet.Vehicles)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(40.dp))
+    }
+}
+
+/** 選んだ画像をアプリ内にコピーする(PNG は透過を保つため PNG のまま)。 */
+private fun saveVehicleImage(ctx: android.content.Context, uri: Uri): String? = runCatching {
+    val type = ctx.contentResolver.getType(uri) ?: ""
+    val ext = if (type.contains("png")) "png" else "jpg"
+    val name = "vehicle_${System.currentTimeMillis()}.$ext"
+    val out = File(StageAssets.vehicleDir(ctx), name)
+    ctx.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } } ?: return null
+    name
+}.getOrNull()
+
+// ---------- 設定 ----------
+
+@Composable
+fun SettingsScreen(vm: MainViewModel) {
+    val s by vm.settings.collectAsState()
+    val vehicles by vm.vehicles.collectAsState()
+    val cur by vm.vehicle.collectAsState()
+    val running by vm.running.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SheetHeader("アプリ設定", "‹ 戻る") { vm.show(null) }
+        FieldLabel("テイスト", "背景を左右にスワイプしても切り替わります")
+        Segmented(listOf("real" to "リアル", "pop" to "ポップ", "modern" to "モダン", "fancy" to "ファンシー", "none" to "なし"), s.theme, { t -> vm.updateSettings { it.copy(theme = t) } })
+        FieldLabel("道路")
+        Segmented(
+            listOf("left" to "左向き", "right" to "右向き", "hide" to "表示しない"),
+            if (s.roadShown) s.roadDir else "hide",
+            { v -> vm.updateSettings { if (v == "hide") it.copy(roadShown = false) else it.copy(roadShown = true, roadDir = v) } },
+        )
+        PillButton("道路の位置・傾きを調整", BtnKind.Ng, Modifier.fillMaxWidth()) {
+            vm.updateSettings { it.copy(roadShown = true) }
+            vm.show(null)
+            vm.adjustingRoad.value = true
+        }
+        Choice(
+            "表示する車両", vehicles.map { it.name.ifEmpty { "(名前なし)" } }, cur?.name?.ifEmpty { "(名前なし)" } ?: "",
+            { name ->
+                if (running != null) vm.toast("運行中は車両を切り替えられません")
+                else vehicles.firstOrNull { it.name.ifEmpty { "(名前なし)" } == name }?.let { v -> vm.updateSettings { it.copy(vehicleId = v.id) } }
+            },
+        )
+        PillButton("車両の管理(追加・編集・削除)", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Vehicles) }
+        PillButton("データのエクスポート", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Export) }
+        PillButton("ライセンス・出典", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Licenses) }
+        Text("白地図:「国土数値情報(行政区域データ)」(国土交通省)を加工して作成", color = Muted, fontSize = 12.sp)
+        Text("AimDriveLog ${jp.aimdrive.log.BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun LicensesScreen(vm: MainViewModel) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetHeader("ライセンス・出典", "‹ 設定") { vm.show(Sheet.Settings) }
+        listOf(
+            "白地図" to "「国土数値情報(行政区域データ)」(国土交通省)を加工して作成。データ: smartnews-smri/japan-topography の都道府県ファイル。",
+            "地図(走行レポート)" to "出典:国土地理院(地理院タイル 標準地図・淡色地図・写真)",
+            "天気" to "Weather data by Open-Meteo.com (CC BY 4.0)",
+            "住所" to "Android 標準の Geocoder を使っています。",
+            "空の写真" to "Poly Haven(CC0)",
+            "ソフトウェア" to "AndroidX、Jetpack Compose、Room、Kotlin コルーチン(Apache License 2.0)、Google Play services(位置情報)",
+        ).forEach { (t, b) ->
+            Column(Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), RoundedCornerShape(10.dp)).padding(12.dp)) {
+                Text(t, color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(4.dp))
+                Text(b, color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}

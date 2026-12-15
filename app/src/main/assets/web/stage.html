@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+/* メイン画面の上半分(インタラクティブ部)。空・天気・都道府県・道路・色かぶり・車・前景の天気を重ねて描く。
+   画面イメージ(Artifact「AimDriveLog 画面イメージ」)の描き方をそのまま移したもの。 */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#111;overflow:hidden;color:#fff;font:15px/1.5 "Noto Sans JP",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.ia{position:absolute;inset:0;overflow:hidden;container-type:size;touch-action:pan-y}
+.cv{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:max(100cqw,min(150cqh,190cqw));aspect-ratio:3/2}
+.bgsky{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.cv img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.cv img.road{object-fit:cover}
+.cv img,.cv .oldg,.ia>.old{transition:opacity 2s ease}
+.cv img.car{transition:none}
+.oldg{position:absolute;inset:0;background:linear-gradient(#2a2f37,#15181c);pointer-events:none}
+.ia>.bgsky.old{z-index:0}
+.cv img.car{inset:auto;left:26.7%;top:49.2%;width:46.4%;height:auto}
+.cv.flip img.car{transform:scaleX(-1)}
+.ia.running img.car{animation:ride 1.9s ease-in-out infinite;transform-origin:50% 90%}
+@keyframes ride{0%{translate:0 0;rotate:0deg}18%{translate:0 -.25%;rotate:-.25deg}34%{translate:0 .1%;rotate:.1deg}52%{translate:0 -.15%;rotate:.18deg}70%{translate:0 .18%;rotate:-.08deg}86%{translate:0 -.08%;rotate:.05deg}100%{translate:0 0;rotate:0deg}}
+@keyframes ride-f{0%{translate:0 0;rotate:0deg}18%{translate:0 -.25%;rotate:.25deg}34%{translate:0 .1%;rotate:-.1deg}52%{translate:0 -.15%;rotate:-.18deg}70%{translate:0 .18%;rotate:.08deg}86%{translate:0 -.08%;rotate:-.05deg}100%{translate:0 0;rotate:0deg}}
+.ia.running .cv.flip img.car{animation-name:ride-f}
+.cv.none{background:linear-gradient(#2a2f37,#15181c)}
+.cv img.rd{transform:translateY(var(--ry,0%)) rotate(var(--rr,0deg)) scale(var(--rs,1));transform-origin:50% 85%}
+.tag{position:absolute;left:10px;top:12px;z-index:3;white-space:pre-line;line-height:1.35;border-radius:12px;background:rgba(0,0,0,.45);padding:3px 10px;font-size:12px}
+.loc{position:absolute;left:10px;bottom:10px;z-index:3;max-width:58%;background:rgba(0,0,0,.45);padding:3px 10px;border-radius:999px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loc:empty{display:none}
+.wxi{position:absolute;right:12px;bottom:8px;z-index:3;display:flex;align-items:center;gap:4px;font:700 18px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink2,#fff);text-shadow:0 0 6px var(--halo,rgba(0,0,0,.5))}
+.wxi img{width:24px;height:24px;filter:drop-shadow(0 0 3px var(--halo,rgba(0,0,0,.5)))}
+.wxi.off{display:none}
+.ia.adj .loc,.ia.adj .wxi,.ia.adj .tag{display:none}
+.toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.6);padding:6px 16px;border-radius:999px;font-size:16px;white-space:nowrap;z-index:4;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){.ia.running img.car{animation:none}}
+</style></head><body>
+<section class="ia" id="ia">
+ <img class="bgsky" id="bgsky" alt=""><div class="cv" id="cv"></div>
+ <span class="tag" id="tag"></span>
+ <span class="loc" id="loc"></span>
+ <div class="wxi off" id="wxi"><img id="wxIcon" src="icon/temperature_icon_white.webp" alt=""><span id="wxT"></span></div>
+ <div class="toast" id="toast"></div>
+</section>
+<script>
+const $=id=>document.getElementById(id);
+// 表示の状態。アプリ側(Kotlin)から stage.set({...}) で変える。
+const S={theme:'pop',time:'auto',wx:'sunny',pref:'none',dir:'left',road:'show',running:false,ry:0,rr:0,adj:false,loc:'',temp:null,tag:false,real:{},car:'car.webp'};
+const THN={real:'リアル',pop:'ポップ',modern:'モダン',fancy:'ファンシー',none:'なし'};
+const WXN={sunny:'晴',partly:'晴時々曇',cloudy:'曇',rain:'雨',snow:'雪',thunder:'雷',fog:'霧',wind:'強風'};
+const front=['rain','snow','thunder','fog','wind'];
+const realPick={};
+function realSrc(c){const n=S.real[c]||0;if(!n)return `pref/map/${c}.svg`;if(!realPick[c])realPick[c]=1+Math.floor(Math.random()*n);return `pref/real/${c}_${String(realPick[c]).padStart(2,'0')}.webp`;}
+function curTime(){if(S.time!=='auto')return S.time;const h=new Date().getHours();return h>=5&&h<10?'morning':h<16?'noon':h<19?'evening':'night';}
+let prevSig=null;
+function drawBg(){
+ const t=S.theme,w=S.wx,tm=curTime(),cv=$('cv'),run=S.running;
+ document.querySelectorAll('#ia > .old').forEach(o=>o.remove());
+ const oldStack=[...cv.querySelectorAll('img:not(.car):not(.old)')].map(i=>{const c=i.cloneNode();c.style.opacity=1;if(i.src.includes('_front'))c.dataset.front=1;return c;});
+ const wasNone=cv.classList.contains('none'),mkG=()=>{const d=document.createElement('div');d.className='oldg';return d;};
+ const oldSky=prevSig?(wasNone?mkG():Object.assign($('bgsky').cloneNode(),{id:''})):null;
+ if(wasNone&&prevSig)oldStack.unshift(mkG());
+ for(const o of [...oldStack,oldSky])if(o)o.style.opacity=1;
+ cv.className='cv'+(S.dir==='right'?' flip':'')+(t==='none'?' none':'');
+ let f=[];
+ if(t!=='none'){
+  const sky=t==='modern'?'modern':t==='fancy'?'fancy':'smooth';
+  const nb=tm==='night'&&(w==='sunny'||w==='partly');
+  f=[`time/${sky}/sky_${tm}.svg`,`wx/${t}/${w}${nb?'_night':''}_back.svg`,
+   ...((t==='pop'||t==='modern')&&S.pref!=='none'?[`pref/${t}/${S.pref}.svg`]:[]),
+   ...(t==='real'&&S.pref!=='none'?[realSrc(S.pref)]:[]),
+   ...(S.road==='hide'?[]:t==='real'?(run?[`road/road_real_${S.dir}_clean.webp`,`road/road_real_${S.dir}_run.svg`]:[`road/road_real_${S.dir}.webp`]):[`road/road_${t}_${S.dir}${run?'_run':''}.svg`]),`time/${sky}/tint_${tm}.svg`,'CAR'];
+  if(front.includes(w)&&!(t==='real'&&w==='wind'))f.push(`wx/${t}/${w}_front.svg`);
+ } else f=['CAR'];
+ $('bgsky').style.display=t==='none'?'none':'';if(t!=='none')$('bgsky').src=f[0];
+ cv.innerHTML=f.map(x=>x==='CAR'?`<img class="car" src="${S.car}" alt="">`:`<img src="${x}" alt=""${x.startsWith('road/')?` class="rd${x.includes('road_real')?' road':''}"`:x.startsWith('wx/')?' class="wx"':''}>`).join('');
+ const sig=f.join('|')+'|'+S.road;
+ if(prevSig&&prevSig!==sig&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+  const car=cv.querySelector('img.car'),fr=[...cv.querySelectorAll('img.wx')].filter(i=>i.src.includes('_front'));
+  for(const o of oldStack){o.classList.add('old');(o.dataset.front?cv.append(o):car.before(o));}
+  for(const n of fr)n.style.opacity=0;
+  if(oldSky){oldSky.classList.add('old');$('bgsky').after(oldSky);}
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{for(const o of [...oldStack,oldSky])if(o)o.style.opacity=0;for(const n of fr)n.style.opacity=1;}));
+  setTimeout(()=>{oldStack.forEach(o=>o.remove());oldSky&&oldSky.remove();},2100);
+ }
+ prevSig=sig;
+ $('tag').style.display=S.tag?'':'none';
+ $('tag').textContent=`${THN[t]}｜${WXN[w]}・${{morning:'朝',noon:'昼',evening:'夕',night:'夜'}[tm]}`;
+ $('loc').textContent=S.loc||'';
+ $('wxi').classList.toggle('off',S.temp===null||S.temp===undefined||S.temp==='');
+ $('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';
+ applyRoad();
+ autoInk();
+}
+function applyRoad(){const cv=$('cv'),y=+S.ry||0,r=+S.rr||0;cv.style.setProperty('--ry',y+'%');cv.style.setProperty('--rr',r+'deg');cv.style.setProperty('--rs',1+(Math.abs(y)*1.6+Math.abs(r)*2.2)/100);$('ia').classList.toggle('adj',!!S.adj);$('ia').classList.toggle('running',!!S.running);}
+// 気温の文字色：背景の明るさを測って白か黒を選ぶ
+let inkSeq=0;
+async function autoInk(){
+ const my=++inkSeq,ia=$('ia'),box=$('wxi');
+ const imgs=[$('bgsky'),...$('cv').querySelectorAll('img:not(.old)')].filter(i=>i.style.display!=='none'&&i.offsetParent);
+ await Promise.all(imgs.map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r;})));
+ if(my!==inkSeq)return;
+ let dark;
+ try{
+  const ir=ia.getBoundingClientRect(),br=box.getBoundingClientRect();
+  const c=document.createElement('canvas'),W=c.width=Math.max(1,Math.round(br.width)+16),H=c.height=Math.max(1,Math.round(br.height)+12),x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle=S.theme==='none'?'#1d2127':'#888';x.fillRect(0,0,W,H);
+  const ox=br.left-ir.left-8,oy=br.top-ir.top-6;
+  for(const i of imgs){const r=i.getBoundingClientRect();x.drawImage(i,r.left-ir.left-ox,r.top-ir.top-oy,r.width,r.height);}
+  const d=x.getImageData(0,0,W,H).data;let L=0;for(let j=0;j<d.length;j+=4)L+=.2126*d[j]+.7152*d[j+1]+.0722*d[j+2];L/=d.length/4;
+  dark=L<140;
+ }catch(e){dark=S.theme==='none'||curTime()==='night'||curTime()==='evening';}
+ box.style.setProperty('--ink2',dark?'#fff':'#111');box.style.setProperty('--halo',dark?'rgba(0,0,0,.55)':'rgba(255,255,255,.7)');$('wxIcon').src=`icon/temperature_icon_${dark?'white':'black'}.webp`;
+}
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1100);}
+// 左右スワイプでテイスト切り替え(アプリ側に知らせる)
+let x0=null,y0;
+$('ia').addEventListener('pointerdown',e=>{x0=e.clientX;y0=e.clientY});
+$('ia').addEventListener('pointerup',e=>{if(x0===null||S.adj)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){window.AimStage&&AimStage.onSwipe(dx<0?'left':'right');}});
+// 時間帯は1分ごとに見直す
+setInterval(()=>{if(S.time==='auto'){const k=curTime();if(k!==window._lastTm){window._lastTm=k;drawBg();}}},60000);
+window._lastTm=curTime();
+window.stage={
+ set(o){const bgKeys=['theme','time','wx','pref','dir','road','running','car'];let bg=false;for(const k in o){if(bgKeys.includes(k)&&S[k]!==o[k])bg=true;S[k]=o[k];}
+  if(o.pref!==undefined)delete realPick[o.pref];
+  if(bg)drawBg();else{applyRoad();$('loc').textContent=S.loc||'';$('wxi').classList.toggle('off',S.temp===null||S.temp===undefined);$('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';$('tag').style.display=S.tag?'':'none';}},
+ toast
+};
+drawBg();
+window.AimStage&&AimStage.onReady();
+</script></body></html>

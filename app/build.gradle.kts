@@ -76,5 +76,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.play.services.location)
     implementation(libs.androidx.car.app)
+    implementation(libs.androidx.webkit)
     testImplementation(libs.junit)
 }
