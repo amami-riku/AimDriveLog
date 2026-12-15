@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2400 1600" preserveAspectRatio="xMidYMax slice" width="2400" height="1600">
+<title>road real side run (centre dashes)</title>
+<defs><clipPath id="g-side"><rect x="-10" y="1040" width="2420" height="570"/></clipPath><filter id="paint" x="-2%" y="-2%" width="104%" height="104%"><feGaussianBlur in="SourceGraphic" stdDeviation="0.8" result="b"/><feTurbulence type="fractalNoise" baseFrequency="0.7" numOctaves="2" seed="7" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 -1.4 1.55" result="m"/><feComposite in="b" in2="m" operator="in"/></filter></defs><style>.f{visibility:hidden;animation:fr 0.8s linear infinite}@keyframes fr{0%{visibility:visible}5.000%{visibility:hidden}100%{visibility:hidden}}.f:nth-of-type(1){animation-delay:-0.000s}.f:nth-of-type(2){animation-delay:-0.040s}.f:nth-of-type(3){animation-delay:-0.080s}.f:nth-of-type(4){animation-delay:-0.120s}.f:nth-of-type(5){animation-delay:-0.160s}.f:nth-of-type(6){animation-delay:-0.200s}.f:nth-of-type(7){animation-delay:-0.240s}.f:nth-of-type(8){animation-delay:-0.280s}.f:nth-of-type(9){animation-delay:-0.320s}.f:nth-of-type(10){animation-delay:-0.360s}.f:nth-of-type(11){animation-delay:-0.400s}.f:nth-of-type(12){animation-delay:-0.440s}.f:nth-of-type(13){animation-delay:-0.480s}.f:nth-of-type(14){animation-delay:-0.520s}.f:nth-of-type(15){animation-delay:-0.560s}.f:nth-of-type(16){animation-delay:-0.600s}.f:nth-of-type(17){animation-delay:-0.640s}.f:nth-of-type(18){animation-delay:-0.680s}.f:nth-of-type(19){animation-delay:-0.720s}.f:nth-of-type(20){animation-delay:-0.760s}@media (prefers-reduced-motion:reduce){.f{animation:none}.f:first-of-type{visibility:visible}}</style>
+<g clip-path="url(#g-side)"><g filter="url(#paint)"><g class="f"><path d="M1200.0 1451.8 L2572.8 1451.8 L2558.8 1447.7 L1200.0 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M1062.7 1451.8 L2435.5 1451.8 L2423.0 1447.7 L1064.1 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M925.4 1451.8 L2298.3 1451.8 L2287.1 1447.7 L928.2 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M788.2 1451.8 L2161.0 1451.8 L2151.2 1447.7 L792.3 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M650.9 1451.8 L2023.7 1451.8 L2015.3 1447.7 L656.5 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M513.6 1451.8 L1886.4 1451.8 L1879.4 1447.7 L520.6 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M376.3 1451.8 L1749.1 1451.8 L1743.5 1447.7 L384.7 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M239.0 1451.8 L1611.8 1451.8 L1607.7 1447.7 L248.8 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M101.7 1451.8 L1474.6 1451.8 L1471.8 1447.7 L112.9 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-35.5 1451.8 L1337.3 1451.8 L1335.9 1447.7 L-23.0 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-172.8 1451.8 L1200.0 1451.8 L1200.0 1447.7 L-158.8 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-310.1 1451.8 L1062.7 1451.8 L1064.1 1447.7 L-294.7 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-447.4 1451.8 L925.4 1451.8 L928.2 1447.7 L-430.6 1447.7Z" fill="#c2c3c0"/><path d="M2298.3 1451.8 L3671.1 1451.8 L3645.9 1447.7 L2287.1 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-584.7 1451.8 L788.2 1451.8 L792.3 1447.7 L-566.5 1447.7Z" fill="#c2c3c0"/><path d="M2161.0 1451.8 L3533.8 1451.8 L3510.0 1447.7 L2151.2 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-722.0 1451.8 L650.9 1451.8 L656.5 1447.7 L-702.4 1447.7Z" fill="#c2c3c0"/><path d="M2023.7 1451.8 L3396.5 1451.8 L3374.1 1447.7 L2015.3 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-859.2 1451.8 L513.6 1451.8 L520.6 1447.7 L-838.3 1447.7Z" fill="#c2c3c0"/><path d="M1886.4 1451.8 L3259.2 1451.8 L3238.3 1447.7 L1879.4 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-996.5 1451.8 L376.3 1451.8 L384.7 1447.7 L-974.1 1447.7Z" fill="#c2c3c0"/><path d="M1749.1 1451.8 L3122.0 1451.8 L3102.4 1447.7 L1743.5 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-1133.8 1451.8 L239.0 1451.8 L248.8 1447.7 L-1110.0 1447.7Z" fill="#c2c3c0"/><path d="M1611.8 1451.8 L2984.7 1451.8 L2966.5 1447.7 L1607.7 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M-1271.1 1451.8 L101.7 1451.8 L112.9 1447.7 L-1245.9 1447.7Z" fill="#c2c3c0"/><path d="M1474.6 1451.8 L2847.4 1451.8 L2830.6 1447.7 L1471.8 1447.7Z" fill="#c2c3c0"/></g>
+<g class="f"><path d="M1337.3 1451.8 L2710.1 1451.8 L2694.7 1447.7 L1335.9 1447.7Z" fill="#c2c3c0"/></g></g></g></svg>
