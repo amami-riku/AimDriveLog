@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -123,18 +125,20 @@ fun MainScreen(vm: MainViewModel) {
         }
         if (landscape) {
             Row(Modifier.fillMaxSize()) {
-                stageBox(Modifier.weight(1f).fillMaxHeight())
-                controlBox(Modifier.weight(1f).fillMaxHeight().systemBarsPadding())
+                // 横画面: 背景は画面の端まで。ナビゲーションバー・カメラの切り欠きとは重ねない
+                stageBox(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding().displayCutoutPadding())
+                controlBox(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF1D2A44)).systemBarsPadding().displayCutoutPadding())
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 stageBox(Modifier.weight(1f).fillMaxWidth())
-                controlBox(Modifier.weight(1f).fillMaxWidth())
+                // 縦画面: 下のホームボタン・ジェスチャーバーと重ならないよう、コントロール部の下に余白
+                controlBox(Modifier.weight(1f).fillMaxWidth().background(Color(0xFF1D2A44)).navigationBarsPadding())
             }
         }
 
         AnimatedVisibility(sheet != null && !paneSheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-            Box(Modifier.fillMaxSize().background(Panel).systemBarsPadding().padding(16.dp)) {
+            Box(Modifier.fillMaxSize().background(Panel).systemBarsPadding().displayCutoutPadding().padding(16.dp)) {
                 FullSheet(vm, sheet)
             }
         }
