@@ -1,0 +1,62 @@
+package jp.aimdrive.log
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.car.app.connection.CarConnection
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import jp.aimdrive.log.export.Exporter
+import jp.aimdrive.log.location.Permissions
+import jp.aimdrive.log.ui.MainScreen
+import jp.aimdrive.log.ui.MainViewModel
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels()
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Permissions.hasLocation(this)) {
+            vm.stopAmbientUpdates()
+            vm.startAmbientUpdates()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                MainScreen(vm)
+            }
+        }
+        if (!Permissions.hasLocation(this)) permissionLauncher.launch(Permissions.runtime)
+
+        // Android Auto の接続状態(投影中なら接続中)
+        runCatching {
+            CarConnection(this).type.observe(this) { type ->
+                vm.androidAuto.value = type == CarConnection.CONNECTION_TYPE_PROJECTION
+            }
+        }
+
+        // 古いエクスポートファイルはアプリ起動時に削除する
+        Exporter.cleanOldFiles(this)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.startAmbientUpdates()
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    vm.stopAmbientUpdates()
+                }
+            }
+        }
+    }
+}
