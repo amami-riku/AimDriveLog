@@ -68,6 +68,17 @@ object StageAssets {
             .groupingBy { it }.eachCount()
     }
 
+    /**
+     * 端末の時計とタイムゾーンから時間帯を決める(朝5-10時・昼10-16時・夕16-19時・夜19-5時)。
+     * WebView の中の JS の時計は端末によってタイムゾーンを正しく拾わないことがあるので、アプリ側で決めて渡す。
+     */
+    fun timeOfDay(hour: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): String = when (hour) {
+        in 5..9 -> "morning"
+        in 10..15 -> "noon"
+        in 16..18 -> "evening"
+        else -> "night"
+    }
+
     fun vehicleImageUrl(file: String?): String =
         if (file == null) "car.webp" else "$HOST/vehicles/$file"
 
@@ -147,10 +158,19 @@ fun StageView(state: StageState, onSwipe: (Int) -> Unit, modifier: Modifier = Mo
             )
         }
     }
-    LaunchedEffect(state, ready) {
+    // 時間帯は30秒ごとに見直し、変わったときだけ背景に知らせる
+    var timeOfDay by remember { mutableStateOf(StageAssets.timeOfDay()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            timeOfDay = StageAssets.timeOfDay()
+        }
+    }
+    LaunchedEffect(state, ready, timeOfDay) {
         if (!ready) return@LaunchedEffect
         val o = JSONObject().apply {
             put("theme", state.theme)
+            put("time", timeOfDay)
             put("wx", state.wx)
             put("pref", state.pref)
             put("dir", state.dir)
