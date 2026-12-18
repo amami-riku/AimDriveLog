@@ -19,6 +19,10 @@ data class Vehicle(
     val imageFile: String? = null,
     /** Android Auto との紐づけ。true のとき、Android Auto 接続中は入力画面なしで運行開始を記録できる。 */
     val androidAutoLinked: Boolean = false,
+    /** 紐付けた Bluetooth 機器(カーナビ・カーオーディオ)のアドレス。null は紐付けなし。 */
+    val btAddress: String? = null,
+    /** 紐付けた Bluetooth 機器の表示名 */
+    val btName: String? = null,
 )
 
 /**
