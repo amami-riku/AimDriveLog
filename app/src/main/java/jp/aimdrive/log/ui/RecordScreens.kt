@@ -1,6 +1,8 @@
 package jp.aimdrive.log.ui
 
+import android.Manifest
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,8 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import jp.aimdrive.log.bluetooth.BtDevice
 import jp.aimdrive.log.data.Fuel
 import jp.aimdrive.log.data.GasTypes
 import jp.aimdrive.log.data.MAX_VEHICLES
@@ -267,6 +272,7 @@ fun VehicleEditScreen(vm: MainViewModel, vehicleId: Long?) {
             }
             Switch(cur.androidAutoLinked, { v = cur.copy(androidAutoLinked = it) })
         }
+        BluetoothLinkRow(vm, cur.btAddress, cur.btName) { d -> v = cur.copy(btAddress = d?.address, btName = d?.name) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton("キャンセル", BtnKind.Ng, Modifier.weight(1f)) { vm.show(Sheet.Vehicles) }
             PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
@@ -378,5 +384,48 @@ fun LicensesScreen(vm: MainViewModel) {
                 Text(b, color = Muted, fontSize = 13.sp)
             }
         }
+    }
+}
+
+/** 車両と紐付ける Bluetooth 機器を選ぶ行。紐付けた機器と接続したときだけ、メイン画面のアイコンが青になる。 */
+@Composable
+private fun BluetoothLinkRow(vm: MainViewModel, address: String?, name: String?, onPick: (BtDevice?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) { vm.carBluetooth.start(); open = true } else vm.toast("Bluetooth の許可がないため機器を選べません")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Bluetooth 機器と紐づける", color = Color.White)
+            Text(
+                if (address == null) "未設定。紐付けた機器と接続中は、メイン画面の Bluetooth アイコンが青になります"
+                else name ?: address,
+                color = if (address == null) Muted else Ink, fontSize = if (address == null) 11.sp else 13.sp,
+            )
+        }
+        SmallButton(if (address == null) "選ぶ" else "変更") {
+            if (vm.carBluetooth.hasPermission()) open = true
+            else if (Build.VERSION.SDK_INT >= 31) permLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+    if (open) {
+        val list = remember { vm.carBluetooth.bondedDevices() }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Bluetooth 機器を選ぶ") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (list.isEmpty()) Text("ペアリング済みの機器がありません。端末の設定で車両と Bluetooth のペアリングをしてください。", color = Muted, fontSize = 13.sp)
+                    list.forEach { d ->
+                        Text(
+                            (if (d.address == address) "● " else "") + d.name, color = Color.White, fontSize = 15.sp,
+                            modifier = Modifier.fillMaxWidth().clickable { onPick(d); open = false }.padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton({ open = false }) { Text("閉じる") } },
+            dismissButton = if (address != null) ({ TextButton({ onPick(null); open = false }) { Text("紐付けを外す") } }) else null,
+        )
     }
 }

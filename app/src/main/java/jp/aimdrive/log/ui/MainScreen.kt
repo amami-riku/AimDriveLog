@@ -299,7 +299,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 )
             }
         }
-        // 車両との Bluetooth 接続状態: 未接続は黒、接続中は青
+        // 車両に紐付けた Bluetooth 機器との接続状態: 未接続は黒、接続中は青
         BluetoothBadge(bt, Modifier.align(Alignment.TopStart).padding(6.dp))
     }
 }
@@ -315,20 +315,15 @@ private val BluetoothMark: ImageVector by lazy {
     ).build()
 }
 
-/** 車両との Bluetooth 接続状態のアイコン。未接続は黒、接続中は青。 */
+/** 車両に紐付けた Bluetooth 機器との接続状態のアイコン。未接続は黒、接続中は青。 */
 @Composable
 private fun BluetoothBadge(connected: Boolean, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(32.dp).background(Color(0xDDFFFFFF), CircleShape).border(1.dp, Color(0x33000000), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            BluetoothMark,
-            contentDescription = if (connected) "車両と Bluetooth 接続中" else "車両と Bluetooth 未接続",
-            tint = if (connected) BluetoothBlue else Color.Black,
-            modifier = Modifier.size(22.dp),
-        )
-    }
+    Icon(
+        BluetoothMark,
+        contentDescription = if (connected) "車両と Bluetooth 接続中" else "車両と Bluetooth 未接続",
+        tint = if (connected) BluetoothBlue else Color.Black,
+        modifier = modifier.size(28.dp),
+    )
 }
 
 private val BluetoothBlue = Color(0xFF0A66FF)

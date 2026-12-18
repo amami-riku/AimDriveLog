@@ -82,6 +82,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         list.firstOrNull { it.id == s.vehicleId } ?: list.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** 選択中の車両に紐付けた Bluetooth 機器と接続しているか */
+    val bluetooth: StateFlow<Boolean> by lazy {
+        combine(vehicle, carBluetooth.connected) { v, set -> v?.btAddress != null && v.btAddress in set }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
+
     val running: StateFlow<Drive?> = db.drives().observeRunning()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -102,9 +108,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Android Auto に接続中か */
     val androidAuto = MutableStateFlow(false)
 
-    /** 車両と Bluetooth でつながっているか */
+    /** Bluetooth の接続状態の見張り */
     val carBluetooth = CarBluetooth(app)
-    val bluetooth: StateFlow<Boolean> get() = carBluetooth.connected
 
     /** 道路の位置・傾きを調整中か */
     val adjustingRoad = MutableStateFlow(false)
