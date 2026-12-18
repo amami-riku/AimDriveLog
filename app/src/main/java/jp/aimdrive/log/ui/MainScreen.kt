@@ -35,6 +35,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +54,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -249,51 +253,85 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
         }
     }
     val ringColor = if (running != null) Green else lerpColor(Blue, Green, pulse.value)
+    val bt by vm.bluetooth.collectAsState()
 
-    BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
-        val s = if (maxWidth < maxHeight) maxWidth else maxHeight
-        val side = s * 0.25f
-        ImageButton("btn/records.webp", "運行履歴", Modifier.align(Alignment.TopStart).offset(x = maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onHistory)
-        ImageButton("btn/double_wrench.webp", "整備記録", Modifier.align(Alignment.TopEnd).offset(x = -maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onMaintenance)
-        ImageButton(
-            "btn/pencil.webp", "運行開始記録の編集",
-            Modifier.align(Alignment.BottomStart).offset(x = maxWidth * 0.04f, y = -maxHeight * 0.06f).size(side),
-            enabled = running == null,
-        ) {
-            scope.launch {
-                val v = vehicle ?: return@launch
-                val last = vm.db.drives().lastFinished(v.id)
-                if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
+    Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(14.dp)) {
+            val s = if (maxWidth < maxHeight) maxWidth else maxHeight
+            val side = s * 0.25f
+            ImageButton("btn/records.webp", "運行履歴", Modifier.align(Alignment.TopStart).offset(x = maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onHistory)
+            ImageButton("btn/double_wrench.webp", "整備記録", Modifier.align(Alignment.TopEnd).offset(x = -maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onMaintenance)
+            ImageButton(
+                "btn/pencil.webp", "運行開始記録の編集",
+                Modifier.align(Alignment.BottomStart).offset(x = maxWidth * 0.04f, y = -maxHeight * 0.06f).size(side),
+                enabled = running == null,
+            ) {
+                scope.launch {
+                    val v = vehicle ?: return@launch
+                    val last = vm.db.drives().lastFinished(v.id)
+                    if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
+                }
             }
-        }
-        if (running == null) {
-            Box(Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f)) {
+            if (running == null) {
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f)) {
+                    Text(
+                        "ODO${Fmt.odo(odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
+                        modifier = Modifier.background(Color(0x59000000), RoundedCornerShape(10.dp))
+                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            // Power ボタン
+            val pw = s * 0.5f
+            Box(Modifier.align(Alignment.Center).size(pw)) {
+                Box(Modifier.fillMaxSize().border(5.dp, ringColor, CircleShape))
+                ImageButton("btn/power.webp", "運行開始・終了", Modifier.fillMaxSize().padding(6.dp).clip(CircleShape)) {
+                    when {
+                        running != null -> vm.show(Sheet.EndForm)
+                        aa && vehicle?.androidAutoLinked == true -> vm.autoStart()
+                        else -> vm.show(Sheet.StartForm)
+                    }
+                }
                 Text(
-                    "ODO${Fmt.odo(odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
-                    modifier = Modifier.background(Color(0x59000000), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                    Fmt.elapsed(elapsed), color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
+                    fontSize = (s.value * 0.029f).coerceAtLeast(10f).sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).offset(y = pw * 0.74f),
                 )
             }
         }
-        // Power ボタン
-        val pw = s * 0.5f
-        Box(Modifier.align(Alignment.Center).size(pw)) {
-            Box(Modifier.fillMaxSize().border(5.dp, ringColor, CircleShape))
-            ImageButton("btn/power.webp", "運行開始・終了", Modifier.fillMaxSize().padding(6.dp).clip(CircleShape)) {
-                when {
-                    running != null -> vm.show(Sheet.EndForm)
-                    aa && vehicle?.androidAutoLinked == true -> vm.autoStart()
-                    else -> vm.show(Sheet.StartForm)
-                }
-            }
-            Text(
-                Fmt.elapsed(elapsed), color = Color.White, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold,
-                fontSize = (s.value * 0.029f).coerceAtLeast(10f).sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).offset(y = pw * 0.74f),
-            )
-        }
+        // 車両との Bluetooth 接続状態: 未接続は黒、接続中は青
+        BluetoothBadge(bt, Modifier.align(Alignment.TopStart).padding(6.dp))
     }
 }
+
+/** Bluetooth のマーク(24×24) */
+private val BluetoothMark: ImageVector by lazy {
+    ImageVector.Builder("Bluetooth", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes(
+            "M17.71,7.71L12,2h-1v7.59L6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 11,14.41V22h1l5.71,-5.71 -4.3,-4.29 4.3,-4.29z" +
+                "M13,5.83l1.88,1.88L13,9.59V5.83zM14.88,16.29L13,18.17v-3.76l1.88,1.88z"
+        ),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
+/** 車両との Bluetooth 接続状態のアイコン。未接続は黒、接続中は青。 */
+@Composable
+private fun BluetoothBadge(connected: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(32.dp).background(Color(0xDDFFFFFF), CircleShape).border(1.dp, Color(0x33000000), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            BluetoothMark,
+            contentDescription = if (connected) "車両と Bluetooth 接続中" else "車両と Bluetooth 未接続",
+            tint = if (connected) BluetoothBlue else Color.Black,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+private val BluetoothBlue = Color(0xFF0A66FF)
 
 private fun lerpColor(a: Color, b: Color, t: Float) = Color(
     red = a.red + (b.red - a.red) * t, green = a.green + (b.green - a.green) * t, blue = a.blue + (b.blue - a.blue) * t, alpha = 1f,

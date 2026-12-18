@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
             vm.stopAmbientUpdates()
             vm.startAmbientUpdates()
         }
+        vm.carBluetooth.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +37,10 @@ class MainActivity : ComponentActivity() {
                 MainScreen(vm)
             }
         }
-        if (!Permissions.hasLocation(this)) permissionLauncher.launch(Permissions.runtime)
+        if (!Permissions.hasLocation(this) || !vm.carBluetooth.hasPermission()) permissionLauncher.launch(Permissions.runtime)
+
+        // 車両との Bluetooth 接続状態(コントローラー部の左上のアイコン)
+        vm.carBluetooth.start()
 
         // Android Auto の接続状態(投影中なら接続中)
         runCatching {

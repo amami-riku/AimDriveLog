@@ -3,6 +3,7 @@ package jp.aimdrive.log.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import jp.aimdrive.log.bluetooth.CarBluetooth
 import jp.aimdrive.log.data.AppDatabase
 import jp.aimdrive.log.data.AppSettings
 import jp.aimdrive.log.data.Drive
@@ -101,6 +102,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Android Auto に接続中か */
     val androidAuto = MutableStateFlow(false)
 
+    /** 車両と Bluetooth でつながっているか */
+    val carBluetooth = CarBluetooth(app)
+    val bluetooth: StateFlow<Boolean> get() = carBluetooth.connected
+
     /** 道路の位置・傾きを調整中か */
     val adjustingRoad = MutableStateFlow(false)
 
@@ -114,6 +119,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (db.drives().running() != null) DriveTrackingService.start(getApplication())
         }
+    }
+
+    override fun onCleared() {
+        carBluetooth.stop()
+        super.onCleared()
     }
 
     fun show(s: Sheet?) { _sheet.value = s }
