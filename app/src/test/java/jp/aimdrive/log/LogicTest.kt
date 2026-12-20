@@ -7,6 +7,7 @@ import jp.aimdrive.log.export.Report
 import jp.aimdrive.log.export.Xlsx
 import jp.aimdrive.log.location.Ambient
 import jp.aimdrive.log.location.Prefectures
+import jp.aimdrive.log.ui.StageAssets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,5 +69,14 @@ class LogicTest {
         assertEquals(0f to 0f, s.first())
         assertEquals(100f to 50f, s.last())
         assertTrue(s.size <= 4)
+    }
+
+    @Test fun timeOfDayBoundaries() {
+        val got = (0..23).map { StageAssets.timeOfDay(it) }
+        assertEquals(listOf("night", "night", "night", "night", "night",
+            "morning", "morning", "morning", "morning", "morning",
+            "noon", "noon", "noon", "noon", "noon", "noon",
+            "evening", "evening", "evening",
+            "night", "night", "night", "night", "night"), got)
     }
 }
