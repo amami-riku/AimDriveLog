@@ -1,0 +1,70 @@
+name: APKをビルド
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: ビルドとテスト
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease 2>&1 | tee build.log
+
+      - name: エラーを注釈にする
+        if: failure()
+        run: |
+          # Kotlin/Gradle のエラーを GitHub の注釈に変換(ログを開かなくても原因が見えるように)
+          grep -E '^e: ' build.log | head -40 | sed -E 's#^e: file://'"$GITHUB_WORKSPACE"'/([^:]+):([0-9]+):([0-9]+) (.*)#::error file=\1,line=\2,col=\3::\4#; t; s#^e: (.*)#::error::\1#' || true
+          grep -E -A12 '^\* What went wrong:' build.log | tr '\n' ' ' | sed -E 's#^(.*)$#::error::\1#' | cut -c1-3000 || true
+          grep -E ': Error: ' build.log | head -30 | sed -E 's#^(.*)$#::error::\1#' || true
+          grep -E 'FAILED|AAPT|error:' build.log | grep -v '^e: ' | head -20 | sed -E 's#^(.*)$#::error::\1#' || true
+
+      - name: APKの名前をそろえる
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/AimDriveLog-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AimDriveLog-apk
+          path: out/*.apk
+
+      - name: 試作版をプレリリースに置く(main 以外のブランチ)
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/AimDriveLog-*.apk out/AimDriveLog-preview.apk
+          gh release delete preview --yes --cleanup-tag || true
+          gh release create preview out/AimDriveLog-preview.apk --prerelease --target "$GITHUB_SHA" --title "AimDriveLog 試作版(${GITHUB_REF_NAME})" --notes "ブランチ ${GITHUB_REF_NAME} のコミット ${GITHUB_SHA::7} からビルドした試作版のAPKです。マージ前の動作確認用です。"
+
+      - name: 最新版をリリースに置く(main のみ)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/*.apk out/AimDriveLog.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/AimDriveLog.apk --target "$GITHUB_SHA" --title "AimDriveLog 最新版" --notes "main の最新コミット ${GITHUB_SHA::7} からビルドしたAPKです。スマホでこのページを開き、AimDriveLog.apk をダウンロードしてインストールしてください。"
