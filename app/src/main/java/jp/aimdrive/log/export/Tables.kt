@@ -12,15 +12,28 @@ import java.util.zip.ZipOutputStream
 /** 表の1マス。CSV と Excel で同じ値を書き分ける。 */
 sealed interface Cell {
     data class Text(val v: String) : Cell
-    /** 数値。decimals を指定すると小数点以下の桁数をそろえる(例: 給油量 40.00)。 */
-    data class Num(val v: Double, val decimals: Int? = null) : Cell
+    /**
+     * 数値。decimals を指定すると CSV で小数点以下の桁数をそろえる(例: 給油量 40.00)。
+     * unit を指定すると Excel ではセルの書式で単位を付ける(値は数値のまま)。
+     */
+    data class Num(val v: Double, val decimals: Int? = null, val unit: NumUnit? = null) : Cell
     data class Day(val millis: Long) : Cell
     data class DateTime(val millis: Long) : Cell
     data object Empty : Cell
 }
 
 fun text(s: String?): Cell = if (s.isNullOrEmpty()) Cell.Empty else Cell.Text(s)
-fun num(v: Number?, decimals: Int? = null): Cell = if (v == null) Cell.Empty else Cell.Num(v.toDouble(), decimals)
+/** Excel のセルの書式で付ける単位。style は styles.xml の cellXfs の番号。 */
+enum class NumUnit(val numFmtId: Int, val formatCode: String, val style: Int) {
+    Km(166, "#,##0\"km\"", 5),
+    Celsius(167, "0\"℃\"", 6),
+    Liter(168, "00.00\"L\"", 7),
+    UnitPrice(169, "\"¥\"000\"-\"", 8),
+    Yen(170, "\"¥\"#,##0\"-\"", 9),
+}
+
+fun num(v: Number?, decimals: Int? = null, unit: NumUnit? = null): Cell =
+    if (v == null) Cell.Empty else Cell.Num(v.toDouble(), decimals, unit)
 
 data class Table(val name: String, val header: List<String>, val rows: List<List<Cell>>)
 
@@ -80,6 +93,16 @@ object Xlsx {
         return sb.toString()
     }
 
+    private fun styleOf(c: Cell.Num) = when {
+        c.unit != null -> " s=\"${c.unit.style}\""
+        c.decimals == 2 -> " s=\"4\""
+        else -> ""
+    }
+
+    /** セルの書式で単位を付けた列は、見出しから単位を外す(例: 開始ODO(km) → 開始ODO) */
+    private val unitInHeader = Regex("\\((km|℃|L|円/L|円)\\)$")
+    fun excelHeader(t: Table): List<String> = t.header.map { it.replace(unitInHeader, "") }
+
     fun write(out: OutputStream, tables: List<Table>) {
         ZipOutputStream(out).use { z ->
             fun put(name: String, body: String) {
@@ -111,18 +134,24 @@ object Xlsx {
                     tables.indices.joinToString("") { """<Relationship Id="rId${it + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${it + 1}.xml"/>""" } +
                     """<Relationship Id="rId${tables.size + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>""",
             )
-            // スタイル: 0=標準 1=日付 2=日時 3=見出し(太字) 4=小数2桁
+            // スタイル: 0=標準 1=日付 2=日時 3=見出し(太字) 4=小数2桁 5〜9=単位付き(NumUnit)
+            val units = NumUnit.entries
             put(
                 "xl/styles.xml",
                 """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/><numFmt numFmtId="165" formatCode="yyyy/mm/dd hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Yu Gothic"/></font><font><b/><sz val="11"/><name val="Yu Gothic"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""",
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="${2 + units.size}"><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/><numFmt numFmtId="165" formatCode="yyyy/mm/dd hh:mm"/>""" +
+                    units.joinToString("") { """<numFmt numFmtId="${it.numFmtId}" formatCode="${esc(it.formatCode)}"/>""" } +
+                    """</numFmts><fonts count="2"><font><sz val="11"/><name val="Yu Gothic"/></font><font><b/><sz val="11"/><name val="Yu Gothic"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${5 + units.size}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""" +
+                    units.joinToString("") { """<xf numFmtId="${it.numFmtId}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>""" } +
+                    """</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>""",
             )
             tables.forEachIndexed { i, t ->
                 z.putNextEntry(ZipEntry("xl/worksheets/sheet${i + 1}.xml"))
                 val w = z.writer(Charsets.UTF_8)
                 w.write("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>""")
-                t.header.forEachIndexed { c, h ->
+                val header = excelHeader(t)
+                header.forEachIndexed { c, h ->
                     val width = when {
                         h.contains("日時") -> 17; h.contains("住所") -> 36; h.contains("年月日") -> 12
                         else -> (h.length * 2 + 4).coerceIn(10, 24)
@@ -131,7 +160,7 @@ object Xlsx {
                 }
                 w.write("</cols><sheetData>")
                 w.write("""<row r="1">""")
-                t.header.forEachIndexed { c, h -> w.write("""<c r="${colName(c)}1" t="inlineStr" s="3"><is><t>${esc(h)}</t></is></c>""") }
+                header.forEachIndexed { c, h -> w.write("""<c r="${colName(c)}1" t="inlineStr" s="3"><is><t>${esc(h)}</t></is></c>""") }
                 w.write("</row>")
                 t.rows.forEachIndexed { ri, r ->
                     val rn = ri + 2
@@ -140,7 +169,7 @@ object Xlsx {
                         val ref = "${colName(c)}$rn"
                         when (cell) {
                             is Cell.Text -> w.write("""<c r="$ref" t="inlineStr"><is><t xml:space="preserve">${esc(cell.v)}</t></is></c>""")
-                            is Cell.Num -> w.write("""<c r="$ref"${if (cell.decimals == 2) " s=\"4\"" else ""}><v>${cell.v.toBigDecimal().stripTrailingZeros().toPlainString()}</v></c>""")
+                            is Cell.Num -> w.write("""<c r="$ref"${styleOf(cell)}><v>${cell.v.toBigDecimal().stripTrailingZeros().toPlainString()}</v></c>""")
                             is Cell.Day -> w.write("""<c r="$ref" s="1"><v>${Math.floor(serial(cell.millis)).toLong()}</v></c>""")
                             is Cell.DateTime -> w.write("""<c r="$ref" s="2"><v>${"%.10f".format(Locale.US, serial(cell.millis))}</v></c>""")
                             Cell.Empty -> {}

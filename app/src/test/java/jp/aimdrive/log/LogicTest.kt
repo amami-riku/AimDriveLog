@@ -3,14 +3,19 @@ package jp.aimdrive.log
 import jp.aimdrive.log.data.Fuel
 import jp.aimdrive.log.export.Cell
 import jp.aimdrive.log.export.Csv
+import jp.aimdrive.log.export.NumUnit
+import jp.aimdrive.log.export.Table
 import jp.aimdrive.log.export.Report
 import jp.aimdrive.log.export.Xlsx
+import jp.aimdrive.log.export.num
 import jp.aimdrive.log.location.Ambient
 import jp.aimdrive.log.location.Prefectures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.util.TimeZone
+import java.util.zip.ZipInputStream
 
 class LogicTest {
     @Test fun csvQuotesRfc4180() {
@@ -68,5 +73,32 @@ class LogicTest {
         assertEquals(0f to 0f, s.first())
         assertEquals(100f to 50f, s.last())
         assertTrue(s.size <= 4)
+    }
+
+    @Test fun excelUnitsAreCellFormats() {
+        val t = Table(
+            "給油記録",
+            listOf("給油時ODO(km)", "給油量(L)", "単価(円/L)", "金額(円)", "開始気温(℃)"),
+            listOf(listOf(num(48012, unit = NumUnit.Km), num(38.52, 2, NumUnit.Liter), num(158, unit = NumUnit.UnitPrice), num(6086, unit = NumUnit.Yen), num(12, unit = NumUnit.Celsius))),
+        )
+        assertEquals(listOf("給油時ODO", "給油量", "単価", "金額", "開始気温"), Xlsx.excelHeader(t))
+        val bytes = ByteArrayOutputStream().also { Xlsx.write(it, listOf(t)) }.toByteArray()
+        val files = mutableMapOf<String, String>()
+        ZipInputStream(bytes.inputStream()).use { z ->
+            while (true) { val e = z.nextEntry ?: break; files[e.name] = z.readBytes().toString(Charsets.UTF_8) }
+        }
+        val styles = files.getValue("xl/styles.xml")
+        assertTrue(styles.contains("formatCode=\"#,##0&quot;km&quot;\""))
+        assertTrue(styles.contains("formatCode=\"0&quot;℃&quot;\""))
+        assertTrue(styles.contains("formatCode=\"00.00&quot;L&quot;\""))
+        assertTrue(styles.contains("formatCode=\"&quot;¥&quot;000&quot;-&quot;\""))
+        assertTrue(styles.contains("formatCode=\"&quot;¥&quot;#,##0&quot;-&quot;\""))
+        val sheet = files.getValue("xl/worksheets/sheet1.xml")
+        assertTrue(sheet.contains("<c r=\"A2\" s=\"5\"><v>48012</v>"))
+        assertTrue(sheet.contains("<c r=\"B2\" s=\"7\"><v>38.52</v>"))
+        assertTrue(sheet.contains("<c r=\"D2\" s=\"9\"><v>6086</v>"))
+        assertTrue(sheet.contains("<t>給油時ODO</t>"))
+        // CSV は今まで通り見出しに単位、値は数値のみ
+        assertEquals("38.52", Csv.value(num(38.52, 2, NumUnit.Liter)))
     }
 }
