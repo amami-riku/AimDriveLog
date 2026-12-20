@@ -89,9 +89,9 @@ object Exporter {
                 drives.map { d ->
                     vcols(d.vehicleId) + listOf(
                         Cell.DateTime(d.startAt), num(d.startLat?.round6()), num(d.startLon?.round6()), text(d.startAddress), text(d.startName),
-                        text(d.startWeather), num(d.startTemp), num(d.startOdo),
+                        text(d.startWeather), num(d.startTemp, unit = NumUnit.Celsius), num(d.startOdo, unit = NumUnit.Km),
                         d.endAt?.let { Cell.DateTime(it) } ?: Cell.Empty, num(d.endLat?.round6()), num(d.endLon?.round6()), text(d.endAddress), text(d.endName),
-                        text(d.endWeather), num(d.endTemp), num(d.endOdo), num(d.distanceKm), num(d.minutes),
+                        text(d.endWeather), num(d.endTemp, unit = NumUnit.Celsius), num(d.endOdo, unit = NumUnit.Km), num(d.distanceKm, unit = NumUnit.Km), num(d.minutes),
                     )
                 },
             )
@@ -101,7 +101,7 @@ object Exporter {
             if (list.isNotEmpty()) tables += Table(
                 DataKind.Maintenance.label,
                 listOf("車両名", "登録番号", "整備年月日", "整備時ODO(km)", "整備項目", "備考"),
-                list.map { m -> vcols(m.vehicleId) + listOf(Cell.Day(m.date), num(m.odo), text(m.item), text(m.note)) },
+                list.map { m -> vcols(m.vehicleId) + listOf(Cell.Day(m.date), num(m.odo, unit = NumUnit.Km), text(m.item), text(m.note)) },
             )
         }
         if (DataKind.Fuel in o.kinds) {
@@ -110,7 +110,7 @@ object Exporter {
                 DataKind.Fuel.label,
                 listOf("車両名", "登録番号", "給油年月日", "給油場所", "給油時ODO(km)", "ガソリン種別", "給油量(L)", "単価(円/L)", "金額(円)"),
                 list.map { f ->
-                    vcols(f.vehicleId) + listOf(Cell.Day(f.date), text(f.place), num(f.odo), text(f.gasType), num(f.liters, 2), num(f.unitPrice), num(f.amountYen))
+                    vcols(f.vehicleId) + listOf(Cell.Day(f.date), text(f.place), num(f.odo, unit = NumUnit.Km), text(f.gasType), num(f.liters, 2, NumUnit.Liter), num(f.unitPrice, unit = NumUnit.UnitPrice), num(f.amountYen, unit = NumUnit.Yen))
                 },
             )
         }
