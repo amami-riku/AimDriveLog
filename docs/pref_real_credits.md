@@ -77,3 +77,57 @@
 | 45_miyazaki_01.webp | 山あいの橋 | [2162579](https://pixabay.com/photos/miyazaki-takachiho-gorge-bridge-2162579/) | oonuma |
 | 46_kagoshima_01.webp | 屋久島の岩山 | [8032549](https://pixabay.com/photos/landscape-herd-of-monkeys-foraging-8032549/) | Kanenori |
 | 47_okinawa_01.webp | 沖縄の海と浜 | [3421799](https://pixabay.com/photos/okinawa-sea-japan-landscape-sky-3421799/) | SEIMORI-STUDIO |
+
+## Geminiで生成したCG（2026-12-20追加）
+
+写真ではなくCG。生成: Gemini（Google）。プロンプトは manifest.json（共有フォルダ backgrounds/tools/gemini/）の各No.。
+
+| ファイル | 内容 | No. |
+|---|---|---|
+| 01_hokkaido_03.webp | rolling farm fields of Biei with a lone tree and the Tokachi mountains far behind, Japan | 46 |
+| 02_aomori_03.webp | Mount Iwaki rising over apple orchards, Japan | 47 |
+| 03_iwate_03.webp | Mount Iwate behind open pastures, Japan | 48 |
+| 04_miyagi_02.webp | pine-covered islets of Matsushima Bay seen from the shore, Japan | 49 |
+| 05_akita_02.webp | rice paddies with the Chokai mountain range in the distance, Japan | 50 |
+| 06_yamagata_02.webp | Mount Gassan over rural fields and cherry trees, Japan | 51 |
+| 07_fukushima_03.webp | Tsuruga Castle in Aizuwakamatsu behind a stone wall, Japan | 52 |
+| 08_ibaraki_02.webp | Mount Tsukuba over flat farmland, Japan | 53 |
+| 09_tochigi_03.webp | forested hills of Nikko with a red shrine gate, Japan | 54 |
+| 10_gunma_04.webp | Mount Akagi behind cabbage fields, Japan | 55 |
+| 11_saitama_02.webp | old Kawagoe street with traditional kura storehouses and the Bell of Time tower, Japan | 56 |
+| 12_chiba_02.webp | Boso peninsula coastline with low cliffs and the Pacific horizon, Japan | 57 |
+| 13_tokyo_02.webp | Tokyo skyline with Tokyo Skytree seen across the Sumida River, Japan | 58 |
+| 14_kanagawa_02.webp | Yokohama Minato Mirai skyline with the Landmark Tower and Ferris wheel, Japan | 59 |
+| 15_niigata_04.webp | wide rice paddies with snowy Echigo mountains behind, Japan | 60 |
+| 16_toyama_04.webp | the snow-capped Tateyama mountain range over rice fields, Japan | 61 |
+| 17_ishikawa_03.webp | Kanazawa Castle and stone walls, Japan | 62 |
+| 18_fukui_01.webp | Tojinbo basalt cliffs and the Sea of Japan, Japan | 43 |
+| 19_yamanashi_02.webp | Mount Fuji over vineyards in Yamanashi, Japan | 63 |
+| 20_nagano_04.webp | the Japanese Alps over Azumino wasabi fields, Japan | 64 |
+| 21_gifu_04.webp | Shirakawa-go thatched gassho houses with forested mountains, Japan | 65 |
+| 22_shizuoka_02.webp | Mount Fuji over green tea plantations, Japan | 66 |
+| 23_aichi_04.webp | Nagoya Castle with its golden shachihoko, Japan | 67 |
+| 24_mie_03.webp | the Meoto Iwa wedded rocks on the Ise coast, Japan | 68 |
+| 25_shiga_03.webp | Lake Biwa shoreline with distant mountains, Japan | 69 |
+| 26_kyoto_04.webp | Kyoto townscape with the five-story pagoda of Yasaka, Japan | 70 |
+| 27_osaka_04.webp | Osaka Castle above its stone walls and moat, Japan | 71 |
+| 28_hyogo_04.webp | Himeji Castle, white keep, Japan | 72 |
+| 29_nara_03.webp | Kofuku-ji five-story pagoda with deer park lawn, Japan | 73 |
+| 30_wakayama_03.webp | Nachi waterfall area with the three-story pagoda and forested mountains, Japan | 74 |
+| 31_tottori_03.webp | Tottori sand dunes meeting the sea, Japan | 75 |
+| 32_shimane_03.webp | Izumo Taisha shrine hall, Japan | 76 |
+| 33_okayama_02.webp | Okayama Castle (black keep) by the river, Japan | 77 |
+| 34_hiroshima_03.webp | Itsukushima floating torii gate at high tide, Japan | 78 |
+| 35_yamaguchi_02.webp | Kintaikyo wooden arch bridge over the river, Japan | 79 |
+| 36_tokushima_02.webp | Naruto Bridge over the strait, Japan | 80 |
+| 37_kagawa_01.webp | Seto Inland Sea islands seen from the shore, calm water, Japan | 44 |
+| 38_ehime_02.webp | Matsuyama Castle on its hill, Japan | 81 |
+| 39_kochi_01.webp | Katsurahama beach with pine trees and the Pacific, Japan | 45 |
+| 40_fukuoka_02.webp | Fukuoka Tower and Momochi seaside skyline, Japan | 82 |
+| 41_saga_02.webp | Ariake Sea tidal flats with distant hills, Japan | 83 |
+| 42_nagasaki_03.webp | Nagasaki harbor with hillside houses, Japan | 84 |
+| 43_kumamoto_03.webp | Kumamoto Castle keep on stone walls, Japan | 85 |
+| 44_oita_02.webp | Beppu hot spring town with steam rising against the hills, Japan | 86 |
+| 45_miyazaki_02.webp | palm-lined Nichinan coast with the Pacific, Japan | 87 |
+| 46_kagoshima_02.webp | Sakurajima volcano across Kagoshima Bay, Japan | 88 |
+| 47_okinawa_02.webp | Okinawa coast with turquoise sea and a red-tiled Ryukyu roof, Japan | 89 |
