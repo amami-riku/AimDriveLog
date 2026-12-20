@@ -3,6 +3,7 @@ package jp.aimdrive.log.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import jp.aimdrive.log.bluetooth.CarBluetooth
 import jp.aimdrive.log.data.AppDatabase
 import jp.aimdrive.log.data.AppSettings
 import jp.aimdrive.log.data.Drive
@@ -81,6 +82,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         list.firstOrNull { it.id == s.vehicleId } ?: list.firstOrNull()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** 選択中の車両に紐付けた Bluetooth 機器と接続しているか */
+    val bluetooth: StateFlow<Boolean> by lazy {
+        combine(vehicle, carBluetooth.connected) { v, set -> v?.btAddress != null && v.btAddress in set }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
+
     val running: StateFlow<Drive?> = db.drives().observeRunning()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -101,6 +108,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Android Auto に接続中か */
     val androidAuto = MutableStateFlow(false)
 
+    /** Bluetooth の接続状態の見張り */
+    val carBluetooth = CarBluetooth(app)
+
     /** 道路の位置・傾きを調整中か */
     val adjustingRoad = MutableStateFlow(false)
 
@@ -114,6 +124,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (db.drives().running() != null) DriveTrackingService.start(getApplication())
         }
+    }
+
+    override fun onCleared() {
+        carBluetooth.stop()
+        super.onCleared()
     }
 
     fun show(s: Sheet?) { _sheet.value = s }
