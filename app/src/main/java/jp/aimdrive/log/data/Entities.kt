@@ -59,6 +59,11 @@ data class Drive(
     @ColumnInfo(defaultValue = "0") val trackMeters: Double = 0.0,
     /** CSV・Excel に書き出した日時。null は未エクスポート。 */
     val exportedAt: Long? = null,
+    /**
+     * 運行終了後の自動エクスポートで保存先フォルダへ書き出した日時。null は未送信。
+     * 手動の「未エクスポートの記録だけ」では書き出し済みとして扱うが、「前回分を戻す」の対象にはしない。
+     */
+    val autoExportedAt: Long? = null,
 ) {
     val running: Boolean get() = endAt == null
     val distanceKm: Int? get() = endOdo?.let { it - startOdo }

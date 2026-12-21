@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit
  * - ネットワークにつながっているときだけ動く(走行レポートの地図と、ドライブへの書き込みに要るため)。
  *   オフラインで運行を終えても、つながった時点で自動で書き出す。アプリを閉じていても、端末を再起動しても続く。
  * - 書き出せなかったら間隔を空けて再試行し、書き出せるまで未送信に残す。
+ * - 書き出した運行には autoExportedAt の印を付ける(手動の「未エクスポートの記録だけ」から外れる。「前回分を戻す」では外さない)。
  * - 同じ名前のファイルがフォルダにあれば書き直さない(途中で失敗してやり直したときに二重にしない)。
  */
 object AutoExport {
@@ -162,6 +163,8 @@ class AutoExportWorker(context: Context, params: WorkerParameters) : CoroutineWo
             } catch (e: Exception) {
                 return fail(prefs, "保存先フォルダに書き出せませんでした。あとで再送します")
             }
+            // 手動エクスポートの「未エクスポートの記録だけ」で二重に出さないよう印を付ける
+            db.drives().markAutoExported(id, System.currentTimeMillis())
             prefs.updatePending { it - id }
         }
         prefs.setAutoExportError(null)
