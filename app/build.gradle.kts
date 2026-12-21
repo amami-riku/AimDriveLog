@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
@@ -55,8 +56,10 @@ android {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
+// Room の Gradle プラグインでスキーマを書き出す(ksp の引数で指定すると、debug と release の
+// ビルドが同時に同じ JSON を書いて壊れることがある)
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {

@@ -57,6 +57,8 @@ data class Drive(
     val endOdo: Int? = null,
     /** 運行中に取得した位置情報の直線距離の合計(m)。終了ODOの初期値に使う。 */
     @ColumnInfo(defaultValue = "0") val trackMeters: Double = 0.0,
+    /** CSV・Excel に書き出した日時。null は未エクスポート。 */
+    val exportedAt: Long? = null,
 ) {
     val running: Boolean get() = endAt == null
     val distanceKm: Int? get() = endOdo?.let { it - startOdo }
@@ -92,6 +94,8 @@ data class Maintenance(
     val odo: Int? = null,
     val item: String,
     val note: String = "",
+    /** CSV・Excel に書き出した日時。null は未エクスポート。 */
+    val exportedAt: Long? = null,
 )
 
 /** 給油記録。仕様: 機能詳細/整備情報の管理.md */
@@ -111,6 +115,8 @@ data class Fuel(
     val liters: Double? = null,
     /** ガソリン単価(円/L) */
     val unitPrice: Double? = null,
+    /** CSV・Excel に書き出した日時。null は未エクスポート。 */
+    val exportedAt: Long? = null,
 ) {
     /** 金額(円) = 給油量 × 単価、円未満四捨五入 */
     val amountYen: Long? get() = if (liters != null && unitPrice != null) Math.round(liters * unitPrice) else null
