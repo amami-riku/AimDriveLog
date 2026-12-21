@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         // Android Auto の接続状態(投影中なら接続中)
         runCatching {
             CarConnection(this).type.observe(this) { type ->
-                vm.androidAuto.value = type == CarConnection.CONNECTION_TYPE_PROJECTION
+                vm.onAndroidAuto(type == CarConnection.CONNECTION_TYPE_PROJECTION)
             }
         }
 

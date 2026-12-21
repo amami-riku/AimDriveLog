@@ -11,8 +11,7 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;color:#fff;font:1
 .bgsky{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 .cv img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .cv img.road{object-fit:cover}
-.cv img,.cv .oldg,.ia>.old{transition:opacity 2s ease}
-.cv img.car{transition:none}
+.old,.fadein{transition:opacity 2s ease}
 .oldg{position:absolute;inset:0;background:linear-gradient(#2a2f37,#15181c);pointer-events:none}
 .ia>.bgsky.old{z-index:0}
 .cv img.car{inset:auto;left:26.7%;top:49.2%;width:46.4%;height:auto}
@@ -58,36 +57,60 @@ const realPick={};
 function realSrc(c){const n=S.real[c]||0;if(!n)return `pref/map/${c}.svg`;if(!realPick[c])realPick[c]=1+Math.floor(Math.random()*n);return `pref/real/${c}_${String(realPick[c]).padStart(2,'0')}.webp`;}
 function curTime(){if(S.time!=='auto')return S.time;const h=new Date().getHours();return h>=5&&h<10?'morning':h<16?'noon':h<19?'evening':'night';}
 let prevSig=null;
+// 切り替えのときは、変わった層だけを残して2秒でフェードさせる。変わらない層(空・写真・色かぶり・車など)は
+// そのまま使い続ける。全部の層を作り直して古い層を重ねてフェードさせると、大きな画像の層が一度に倍になり、
+// スマホの WebView では描き切れずに一瞬消える(背景が点滅する)ため。
+const FADE=2000;
+function fadeOut(el){el.classList.add('old');el.style.opacity=1;requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.opacity=0;}));setTimeout(()=>el.remove(),FADE+100);}
+function fadeIn(el){el.style.opacity=0;el.classList.add('fadein');requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.opacity=1;}));setTimeout(()=>{el.classList.remove('fadein');el.style.opacity='';},FADE+100);}
+function layerEl(k){
+ if(k.startsWith('CAR:')){const i=new Image();i.className='car';i.alt='';i.src=k.slice(4);i.dataset.k=k;return i;}
+ const i=new Image();i.alt='';i.src=k;i.dataset.k=k;
+ if(k.startsWith('road/'))i.className='rd'+(k.includes('road_real')?' road':'');else if(k.startsWith('wx/'))i.className='wx';
+ return i;
+}
 function drawBg(){
- const t=S.theme,w=S.wx,tm=curTime(),cv=$('cv'),run=S.running;
- document.querySelectorAll('#ia > .old').forEach(o=>o.remove());
- const oldStack=[...cv.querySelectorAll('img:not(.car):not(.old)')].map(i=>{const c=i.cloneNode();c.style.opacity=1;if(i.src.includes('_front'))c.dataset.front=1;return c;});
- const wasNone=cv.classList.contains('none'),mkG=()=>{const d=document.createElement('div');d.className='oldg';return d;};
- const oldSky=prevSig?(wasNone?mkG():Object.assign($('bgsky').cloneNode(),{id:''})):null;
- if(wasNone&&prevSig)oldStack.unshift(mkG());
- for(const o of [...oldStack,oldSky])if(o)o.style.opacity=1;
- cv.className='cv'+(S.dir==='right'?' flip':'')+(t==='none'?' none':'');
+ const t=S.theme,w=S.wx,tm=curTime(),cv=$('cv'),run=S.running,sky=$('bgsky');
+ const anim=!!prevSig&&!matchMedia('(prefers-reduced-motion:reduce)').matches;
  let f=[];
  if(t!=='none'){
-  const sky=t==='modern'?'modern':t==='fancy'?'fancy':'smooth';
+  const sk=t==='modern'?'modern':t==='fancy'?'fancy':'smooth';
   const nb=tm==='night'&&(w==='sunny'||w==='partly');
-  f=[`time/${sky}/sky_${tm}.svg`,`wx/${t}/${w}${nb?'_night':''}_back.svg`,
+  f=[`time/${sk}/sky_${tm}.svg`,`wx/${t}/${w}${nb?'_night':''}_back.svg`,
    ...((t==='pop'||t==='modern')&&S.pref!=='none'?[`pref/${t}/${S.pref}.svg`]:[]),
    ...(t==='real'&&S.pref!=='none'?[realSrc(S.pref)]:[]),
-   ...(S.road==='hide'?[]:t==='real'?(run?[`road/road_real_${S.dir}_clean.webp`,`road/road_real_${S.dir}_run.svg`]:[`road/road_real_${S.dir}.webp`]):[`road/road_${t}_${S.dir}${run?'_run':''}.svg`]),`time/${sky}/tint_${tm}.svg`,'CAR'];
+   ...(S.road==='hide'?[]:t==='real'?(run?[`road/road_real_${S.dir}_clean.webp`,`road/road_real_${S.dir}_run.svg`]:[`road/road_real_${S.dir}.webp`]):[`road/road_${t}_${S.dir}${run?'_run':''}.svg`]),`time/${sk}/tint_${tm}.svg`,'CAR:'+S.car];
   if(front.includes(w)&&!(t==='real'&&w==='wind'))f.push(`wx/${t}/${w}_front.svg`);
- } else f=['CAR'];
- $('bgsky').style.display=t==='none'?'none':'';if(t!=='none')$('bgsky').src=f[0];
- cv.innerHTML=f.map(x=>x==='CAR'?`<img class="car" src="${S.car}" alt="">`:`<img src="${x}" alt=""${x.startsWith('road/')?` class="rd${x.includes('road_real')?' road':''}"`:x.startsWith('wx/')?' class="wx"':''}>`).join('');
- const sig=f.join('|')+'|'+S.road;
- if(prevSig&&prevSig!==sig&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-  const car=cv.querySelector('img.car'),fr=[...cv.querySelectorAll('img.wx')].filter(i=>i.src.includes('_front'));
-  for(const o of oldStack){o.classList.add('old');(o.dataset.front?cv.append(o):car.before(o));}
-  for(const n of fr)n.style.opacity=0;
-  if(oldSky){oldSky.classList.add('old');$('bgsky').after(oldSky);}
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{for(const o of [...oldStack,oldSky])if(o)o.style.opacity=0;for(const n of fr)n.style.opacity=1;}));
-  setTimeout(()=>{oldStack.forEach(o=>o.remove());oldSky&&oldSky.remove();},2100);
+ } else f=['CAR:'+S.car];
+ const sig=f.join('|');
+ // 画面の外側を埋める空(.bgsky)。変わったときだけ古いものを重ねてフェード
+ const wasNone=cv.classList.contains('none');
+ const skySrc=t==='none'?'':f[0];
+ if((sky.dataset.k||'')!==skySrc||(prevSig&&wasNone!==(t==='none'))){
+  if(anim&&prevSig){let o;if(wasNone){o=document.createElement('div');o.className='oldg bgsky';}else{o=sky.cloneNode();o.id='';}sky.after(o);fadeOut(o);}
+  sky.dataset.k=skySrc;sky.style.display=t==='none'?'none':'';if(skySrc)sky.src=skySrc;
  }
+ cv.classList.toggle('flip',S.dir==='right');cv.classList.toggle('none',t==='none');
+ // 今ある層(フェード中の古い層は除く)を、同じ画像なら使い回す
+ const cur=[...cv.children].filter(e=>e.tagName==='IMG'&&!e.classList.contains('old'));
+ const pool=new Map();for(const e of cur){const k=e.dataset.k;if(!pool.has(k))pool.set(k,[]);pool.get(k).push(e);}
+ const want=f.map(k=>{const a=pool.get(k);if(a&&a.length)return {el:a.shift(),fresh:false};return {el:layerEl(k),fresh:true};});
+ const keep=new Set(want.map(x=>x.el));
+ // 残る層・新しい層を順に並べる(なくなる層・フェード中の層は飛ばして見る)
+ const nextKept=n=>{while(n&&!keep.has(n))n=n.nextSibling;return n;};
+ // なくなる層は、もとの並びで次にあった残る層のすぐ下に置き直す(差し替わった新しい層の上でフェードアウトする)
+ const gone=cur.filter(e=>!keep.has(e)).map(e=>[e,nextKept(e.nextSibling)]);
+ let prev=null;
+ for(const {el} of want){
+  const at=nextKept(prev?prev.nextSibling:cv.firstChild);
+  if(at!==el)cv.insertBefore(el,at);
+  prev=el;
+ }
+ for(const [e,next] of gone)cv.insertBefore(e,next);
+ // 何もない(なし)からの切り替え: 灰色のグラデーションを車の下に重ねてフェード
+ if(anim&&wasNone&&t!=='none'){const g=document.createElement('div');g.className='oldg';const car=cv.querySelector('img.car:not(.old)');car?car.before(g):cv.append(g);fadeOut(g);}
+ for(const [e] of gone){if(anim&&!e.classList.contains('car'))fadeOut(e);else e.remove();}
+ if(anim)for(const x of want)if(x.fresh&&x.el.dataset.k.includes('_front'))fadeIn(x.el);
  prevSig=sig;
  $('tag').style.display=S.tag?'':'none';
  $('tag').textContent=`${THN[t]}｜${WXN[w]}・${{morning:'朝',noon:'昼',evening:'夕',night:'夜'}[tm]}`;
@@ -126,8 +149,9 @@ $('ia').addEventListener('pointerup',e=>{if(x0===null||S.adj)return;const dx=e.c
 setInterval(()=>{if(S.time==='auto'){const k=curTime();if(k!==window._lastTm){window._lastTm=k;drawBg();}}},60000);
 window._lastTm=curTime();
 window.stage={
- set(o){const bgKeys=['theme','time','wx','pref','dir','road','running','car'];let bg=false;for(const k in o){if(bgKeys.includes(k)&&S[k]!==o[k])bg=true;S[k]=o[k];}
-  if(o.pref!==undefined)delete realPick[o.pref];
+ set(o){const bgKeys=['theme','time','wx','pref','dir','road','running','car'];let bg=false;const prevPref=S.pref;for(const k in o){if(bgKeys.includes(k)&&S[k]!==o[k])bg=true;S[k]=o[k];}
+  // 写真は都道府県が変わったときだけ選び直す(毎回選び直すと、運行開始・終了のたびに写真が替わってしまう)
+  if(o.pref!==undefined&&o.pref!==prevPref)delete realPick[o.pref];
   if(bg)drawBg();else{applyRoad();$('loc').textContent=S.loc||'';$('wxi').classList.toggle('off',S.temp===null||S.temp===undefined);$('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';$('tag').style.display=S.tag?'':'none';}},
  toast
 };

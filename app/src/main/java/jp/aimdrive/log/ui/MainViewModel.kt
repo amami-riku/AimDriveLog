@@ -105,8 +105,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
 
+    private val _androidAuto = MutableStateFlow(false)
     /** Android Auto に接続中か */
-    val androidAuto = MutableStateFlow(false)
+    val androidAuto: StateFlow<Boolean> = _androidAuto.asStateFlow()
+
+    /** 運行開始直後に明滅させて見せる開始 ODO(見せ終わったら null) */
+    val startedOdo = MutableStateFlow<Int?>(null)
 
     /** Bluetooth の接続状態の見張り */
     val carBluetooth = CarBluetooth(app)
@@ -132,6 +136,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun show(s: Sheet?) { _sheet.value = s }
+
+    /**
+     * Android Auto の接続状態が変わったとき。
+     * 運行中に切れたら運行終了記録の入力画面を出す。その画面を出している間に再接続したら、入力をやめてコントロール画面に戻す。
+     */
+    fun onAndroidAuto(connected: Boolean) {
+        val was = _androidAuto.value
+        _androidAuto.value = connected
+        if (was == connected) return
+        if (!connected) {
+            if (running.value != null) show(Sheet.EndForm)
+        } else if (_sheet.value is Sheet.EndForm) {
+            show(null)
+        }
+    }
     fun toast(msg: String) { _toast.value = msg }
     fun toastShown() { _toast.value = null }
 
@@ -209,6 +228,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             DriveTrackingService.start(getApplication())
             show(null)
+            startedOdo.value = d.odo
             stopAmbientUpdates(); startAmbientUpdates()
         }
     }
@@ -232,6 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
             DriveTrackingService.stop(getApplication())
+            startedOdo.value = null
             show(null)
         }
     }
