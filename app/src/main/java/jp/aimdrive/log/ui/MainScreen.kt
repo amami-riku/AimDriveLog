@@ -3,6 +3,7 @@ package jp.aimdrive.log.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageShader
@@ -252,6 +254,18 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
             pulse.animateTo(1f, tween(500)); pulse.animateTo(0f, tween(500))
         }
     }
+    // 運行開始直後: ODO を10秒間ゆっくり明滅させてから消す(1.25秒ずつ 現れる→薄く→…→消える)
+    val startedOdo by vm.startedOdo.collectAsState()
+    val odoBlink = remember { Animatable(0f) }
+    LaunchedEffect(startedOdo) {
+        if (startedOdo == null) return@LaunchedEffect
+        odoBlink.snapTo(0f)
+        val half = tween<Float>(1250, easing = FastOutSlowInEasing)
+        repeat(3) { odoBlink.animateTo(1f, half); odoBlink.animateTo(0.2f, half) }
+        odoBlink.animateTo(1f, half)
+        odoBlink.animateTo(0f, half)
+        vm.startedOdo.value = null
+    }
     val ringColor = if (running != null) Green else lerpColor(Blue, Green, pulse.value)
     val bt by vm.bluetooth.collectAsState()
 
@@ -272,10 +286,14 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                     if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
                 }
             }
-            if (running == null) {
-                Box(Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f)) {
+            if (running == null || startedOdo != null) {
+                val shown = startedOdo ?: odo
+                Box(
+                    Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f)
+                        .graphicsLayer { alpha = if (startedOdo != null) odoBlink.value else 1f }
+                ) {
                     Text(
-                        "ODO${Fmt.odo(odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
+                        "ODO${Fmt.odo(shown)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
                         modifier = Modifier.background(Color(0x59000000), RoundedCornerShape(10.dp))
                             .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
                     )
