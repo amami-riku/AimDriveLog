@@ -54,6 +54,7 @@ import jp.aimdrive.log.data.GasTypes
 import jp.aimdrive.log.data.MAX_VEHICLES
 import jp.aimdrive.log.data.Maintenance
 import jp.aimdrive.log.data.Vehicle
+import jp.aimdrive.log.export.AutoExport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -360,9 +361,79 @@ fun SettingsScreen(vm: MainViewModel) {
         )
         PillButton("車両の管理(追加・編集・削除)", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Vehicles) }
         PillButton("データのエクスポート", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Export) }
+        AutoExportSettings(vm)
         PillButton("ライセンス・出典", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Licenses) }
         Text("白地図:「国土数値情報(行政区域データ)」(国土交通省)を加工して作成", color = Muted, fontSize = 12.sp)
         Text("AimDriveLog ${jp.aimdrive.log.BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp)
+    }
+}
+
+/** 運行終了後の自動エクスポート(オン/オフ・保存先フォルダ・未送信) */
+@Composable
+private fun AutoExportSettings(vm: MainViewModel) {
+    val ctx = LocalContext.current
+    val s by vm.settings.collectAsState()
+    val pending by vm.prefs.autoExportPending.collectAsState()
+    val error by vm.prefs.autoExportError.collectAsState()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) {
+            if (s.exportFolderUri == null) vm.updateSettings { it.copy(autoExport = false) }
+            return@rememberLauncherForActivityResult
+        }
+        runCatching { AutoExport.setFolder(ctx, uri) }
+            .onSuccess { vm.toast("保存先フォルダを設定しました") }
+            .onFailure { vm.toast("このフォルダは選べませんでした。別のフォルダを選んでください") }
+    }
+    Column(
+        Modifier.fillMaxWidth().background(Color(0x0DFFFFFF), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(10.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("運行終了後に自動でエクスポート", color = Color.White)
+                Text("運行終了記録を保存したら、運行記録のCSVと走行レポート(JPG)を保存先フォルダへ書き出します", color = Muted, fontSize = 11.sp)
+            }
+            Switch(s.autoExport, { on ->
+                vm.updateSettings { it.copy(autoExport = on) }
+                if (on) {
+                    if (s.exportFolderUri == null) picker.launch(null) else AutoExport.schedule(ctx)
+                }
+            })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("保存先フォルダ", color = Color.White)
+                Text(
+                    s.exportFolderName ?: "未設定(Google ドライブのフォルダも選べます)",
+                    color = if (s.exportFolderUri == null) Muted else Ink, fontSize = if (s.exportFolderUri == null) 11.sp else 13.sp,
+                )
+            }
+            SmallButton(if (s.exportFolderUri == null) "選ぶ" else "変更") { picker.launch(s.exportFolderUri?.let { Uri.parse(it) }) }
+        }
+        if (pending.isNotEmpty() || error != null) {
+            Text(
+                listOfNotNull(
+                    if (pending.isNotEmpty()) "未送信 ${pending.size}件" + if (s.autoExport) "(ネットにつながったら自動で再送します)" else "(自動エクスポートがオフのため止めています)" else null,
+                    error,
+                ).joinToString("\n"),
+                color = Color(0xFFFFB4A8), fontSize = 12.sp,
+            )
+        }
+        if (pending.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallButton("今すぐ再送") {
+                    if (!s.autoExport) vm.toast("自動エクスポートをオンにしてください")
+                    else if (s.exportFolderUri == null) vm.toast("保存先フォルダを選んでください")
+                    else { AutoExport.schedule(ctx, replace = true); vm.toast("再送を予約しました。ネットにつながると書き出します") }
+                }
+                SmallButton("未送信を消す") {
+                    vm.prefs.updatePending { emptySet() }
+                    vm.prefs.setAutoExportError(null)
+                    vm.toast("未送信を消しました(記録はアプリ内に残っています)")
+                }
+            }
+        }
     }
 }
 

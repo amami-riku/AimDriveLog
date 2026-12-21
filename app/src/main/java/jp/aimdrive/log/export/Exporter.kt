@@ -103,23 +103,7 @@ object Exporter {
 
         val tables = mutableListOf<Table>()
         val drives = if (DataKind.Drives in o.kinds || DataKind.Route in o.kinds) db.drives().finishedRange(o.vehicleId, from, to, o.onlyNew) else emptyList()
-        if (DataKind.Drives in o.kinds && drives.isNotEmpty()) {
-            tables += Table(
-                DataKind.Drives.label,
-                listOf(
-                    "車両名", "登録番号", "開始日時", "開始緯度", "開始経度", "開始住所", "開始場所名", "開始天気", "開始気温(℃)", "開始ODO(km)",
-                    "終了日時", "終了緯度", "終了経度", "終了住所", "終了場所名", "終了天気", "終了気温(℃)", "終了ODO(km)", "走行距離(km)", "運行時間(分)",
-                ),
-                drives.map { d ->
-                    vcols(d.vehicleId) + listOf(
-                        Cell.DateTime(d.startAt), num(d.startLat?.round6()), num(d.startLon?.round6()), text(d.startAddress), text(d.startName),
-                        text(d.startWeather), num(d.startTemp, unit = NumUnit.Celsius), num(d.startOdo, unit = NumUnit.Km),
-                        d.endAt?.let { Cell.DateTime(it) } ?: Cell.Empty, num(d.endLat?.round6()), num(d.endLon?.round6()), text(d.endAddress), text(d.endName),
-                        text(d.endWeather), num(d.endTemp, unit = NumUnit.Celsius), num(d.endOdo, unit = NumUnit.Km), num(d.distanceKm, unit = NumUnit.Km), num(d.minutes),
-                    )
-                },
-            )
-        }
+        if (DataKind.Drives in o.kinds && drives.isNotEmpty()) tables += drivesTable(drives, vehicles)
         val maint = if (DataKind.Maintenance in o.kinds) db.maintenance().range(o.vehicleId, from, to, o.onlyNew) else emptyList()
         if (maint.isNotEmpty()) {
             tables += Table(
@@ -175,6 +159,26 @@ object Exporter {
     }
 
     private fun Double.round6() = Math.round(this * 1e6) / 1e6
+
+    /** 運行記録の表(CSV・Excel 共通。運行終了後の自動エクスポートでも使う) */
+    fun drivesTable(drives: List<Drive>, vehicles: Map<Long, Vehicle>): Table {
+        fun vcols(id: Long) = listOf(text(vehicles[id]?.name), text(vehicles[id]?.plate))
+        return Table(
+            DataKind.Drives.label,
+            listOf(
+                "車両名", "登録番号", "開始日時", "開始緯度", "開始経度", "開始住所", "開始場所名", "開始天気", "開始気温(℃)", "開始ODO(km)",
+                "終了日時", "終了緯度", "終了経度", "終了住所", "終了場所名", "終了天気", "終了気温(℃)", "終了ODO(km)", "走行距離(km)", "運行時間(分)",
+            ),
+            drives.map { d ->
+                vcols(d.vehicleId) + listOf(
+                    Cell.DateTime(d.startAt), num(d.startLat?.round6()), num(d.startLon?.round6()), text(d.startAddress), text(d.startName),
+                    text(d.startWeather), num(d.startTemp, unit = NumUnit.Celsius), num(d.startOdo, unit = NumUnit.Km),
+                    d.endAt?.let { Cell.DateTime(it) } ?: Cell.Empty, num(d.endLat?.round6()), num(d.endLon?.round6()), text(d.endAddress), text(d.endName),
+                    text(d.endWeather), num(d.endTemp, unit = NumUnit.Celsius), num(d.endOdo, unit = NumUnit.Km), num(d.distanceKm, unit = NumUnit.Km), num(d.minutes),
+                )
+            },
+        )
+    }
 
     /** 位置情報は運行ごとに読み出して書く(全件をメモリに載せない) */
     private suspend fun writeKml(db: AppDatabase, dir: File, d: Drive, v: Vehicle?): File {

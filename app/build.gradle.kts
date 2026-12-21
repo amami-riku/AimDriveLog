@@ -82,5 +82,7 @@ dependencies {
     implementation(libs.androidx.webkit)
     // androidx.car.app が古い Fragment を引き込むので、新しい版を明示する
     implementation(libs.androidx.fragment)
+    // 運行終了後の自動エクスポート(オフライン中は待って、つながったら書き出す)
+    implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
 }
