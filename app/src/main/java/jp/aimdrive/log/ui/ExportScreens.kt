@@ -66,6 +66,10 @@ fun ExportScreen(vm: MainViewModel) {
     var from by remember { mutableStateOf(Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }.timeInMillis.let { Fmt.dayStart(it) }) }
     var to by remember { mutableStateOf(Fmt.dayStart(now)) }
     var excel by remember { mutableStateOf(false) }
+    var onlyNew by remember { mutableStateOf(true) }
+    var lastExport by remember { mutableStateOf<Long?>(null) }
+    /** 書き出し・取り消しのたびに増やして、件数と前回の書き出し日時を数え直す */
+    var refresh by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf<ExportCounts?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -75,8 +79,10 @@ fun ExportScreen(vm: MainViewModel) {
         from = if (allPeriod) null else from,
         to = if (allPeriod) null else to + 86_400_000L,
         excel = excel,
+        onlyNew = onlyNew,
     )
-    LaunchedEffect(vehicleId, kinds, allPeriod, from, to) { counts = Exporter.counts(vm.db, options()) }
+    LaunchedEffect(vehicleId, kinds, allPeriod, from, to, onlyNew, refresh) { counts = Exporter.counts(vm.db, options()) }
+    LaunchedEffect(refresh) { lastExport = Exporter.lastExportedAt(vm.db) }
 
     val names = listOf<Pair<Long?, String>>(null to "すべての車両") + vehicles.map { it.id to it.name.ifEmpty { "(名前なし)" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -106,6 +112,34 @@ fun ExportScreen(vm: MainViewModel) {
             FieldLabel("開始日"); DateTimeDrums(from, { from = Fmt.dayStart(it) }, withTime = false)
             FieldLabel("終了日"); DateTimeDrums(to, { to = Fmt.dayStart(it) }, withTime = false)
         }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                .background(Color(0x0FFFFFFF), RoundedCornerShape(8.dp))
+                .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(8.dp))
+                .clickable { onlyNew = !onlyNew }
+                .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(onlyNew, { onlyNew = it }, colors = CheckboxDefaults.colors(checkedColor = Green))
+            Column(Modifier.weight(1f)) {
+                Text("未エクスポートの記録だけ", color = Color.White, fontSize = 14.sp)
+                Text(
+                    lastExport?.let { "前回の書き出し: ${Fmt.dateTime(it)}" } ?: "まだ一度も書き出していません",
+                    color = Muted, fontSize = 11.sp,
+                )
+            }
+            if (lastExport != null) {
+                Text(
+                    "前回分を戻す", color = Color(0xFF9FD3FF), fontSize = 12.sp,
+                    modifier = Modifier.clickable(enabled = !busy) {
+                        scope.launch {
+                            if (Exporter.undoLastExport(vm.db)) vm.toast("前回の書き出し分を未エクスポートに戻しました")
+                            refresh++
+                        }
+                    }.padding(6.dp),
+                )
+            }
+        }
         FieldLabel("形式", "走行ルートは形式によらずKML")
         Segmented(listOf(false to "CSV", true to "Excel"), excel, { excel = it })
 
@@ -123,7 +157,7 @@ fun ExportScreen(vm: MainViewModel) {
             when {
                 kinds.isEmpty() -> Text("データの種類を1つ以上選んでください", color = Color(0xFFFFB4A8), fontSize = 13.sp)
                 c == null -> Text("件数を数えています…", color = Muted, fontSize = 13.sp)
-                total == 0 -> Text("書き出す記録がありません", color = Color(0xFFFFB4A8), fontSize = 13.sp)
+                total == 0 -> Text(if (onlyNew) "未エクスポートの記録はありません" else "書き出す記録がありません", color = Color(0xFFFFB4A8), fontSize = 13.sp)
                 else -> {
                     Text(kinds.sortedBy { it.ordinal }.joinToString("、") {
                         "${it.label} ${when (it) { DataKind.Drives, DataKind.Route -> c.drives; DataKind.Maintenance -> c.maintenance; DataKind.Fuel -> c.fuel }}件"
@@ -138,6 +172,7 @@ fun ExportScreen(vm: MainViewModel) {
                 try {
                     val files = Exporter.build(ctx, options())
                     if (files.isEmpty()) vm.toast("書き出す記録がありません") else Exporter.share(ctx, files)
+                    refresh++
                 } catch (e: Exception) {
                     vm.toast("ファイルを作れませんでした")
                 } finally {

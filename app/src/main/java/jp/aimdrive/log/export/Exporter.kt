@@ -28,6 +28,8 @@ data class ExportOptions(
     val from: Long?,
     val to: Long?,
     val excel: Boolean,
+    /** true なら、まだ CSV・Excel に書き出していない記録だけ */
+    val onlyNew: Boolean = false,
 )
 
 /** 条件に合う件数(画面の要約用) */
@@ -59,13 +61,35 @@ object Exporter {
         val from = o.from ?: 0L
         val to = o.to ?: Long.MAX_VALUE
         ExportCounts(
-            db.drives().finishedRange(o.vehicleId, from, to).size,
-            db.maintenance().range(o.vehicleId, from, to).size,
-            db.fuel().range(o.vehicleId, from, to).size,
+            db.drives().finishedRange(o.vehicleId, from, to, o.onlyNew).size,
+            db.maintenance().range(o.vehicleId, from, to, o.onlyNew).size,
+            db.fuel().range(o.vehicleId, from, to, o.onlyNew).size,
         )
     }
 
-    /** ファイルを作る。0件なら空のリスト。 */
+    /** いちばん新しい書き出しの日時(運行・整備・給油のどれか)。一度も書き出していなければ null。 */
+    suspend fun lastExportedAt(db: AppDatabase): Long? = withContext(Dispatchers.IO) {
+        listOfNotNull(db.drives().lastExportedAt(), db.maintenance().lastExportedAt(), db.fuel().lastExportedAt()).maxOrNull()
+    }
+
+    /** いちばん新しい書き出しで付けた「書き出し済み」を外し、未エクスポートに戻す(送り損ねたとき用) */
+    suspend fun undoLastExport(db: AppDatabase): Boolean = withContext(Dispatchers.IO) {
+        val at = lastExportedAt(db) ?: return@withContext false
+        db.drives().unmarkExported(at)
+        db.maintenance().unmarkExported(at)
+        db.fuel().unmarkExported(at)
+        true
+    }
+
+    /** SQLite の変数の上限(古い端末で 999)を超えないよう分けて更新する */
+    private suspend fun mark(ids: List<Long>, at: Long, f: suspend (List<Long>, Long) -> Unit) {
+        ids.chunked(500).forEach { f(it, at) }
+    }
+
+    /**
+     * ファイルを作る。0件なら空のリスト。
+     * CSV・Excel に入れた運行・整備・給油の記録には、書き出した日時の印を付ける(走行ルートの KML だけでは付けない)。
+     */
     suspend fun build(context: Context, o: ExportOptions): List<File> = withContext(Dispatchers.IO) {
         val db = AppDatabase.get(context)
         cleanOldFiles(context)
@@ -78,7 +102,7 @@ object Exporter {
         fun vcols(id: Long) = listOf(text(vehicles[id]?.name), text(vehicles[id]?.plate))
 
         val tables = mutableListOf<Table>()
-        val drives = if (DataKind.Drives in o.kinds || DataKind.Route in o.kinds) db.drives().finishedRange(o.vehicleId, from, to) else emptyList()
+        val drives = if (DataKind.Drives in o.kinds || DataKind.Route in o.kinds) db.drives().finishedRange(o.vehicleId, from, to, o.onlyNew) else emptyList()
         if (DataKind.Drives in o.kinds && drives.isNotEmpty()) {
             tables += Table(
                 DataKind.Drives.label,
@@ -96,20 +120,20 @@ object Exporter {
                 },
             )
         }
-        if (DataKind.Maintenance in o.kinds) {
-            val list = db.maintenance().range(o.vehicleId, from, to)
-            if (list.isNotEmpty()) tables += Table(
+        val maint = if (DataKind.Maintenance in o.kinds) db.maintenance().range(o.vehicleId, from, to, o.onlyNew) else emptyList()
+        if (maint.isNotEmpty()) {
+            tables += Table(
                 DataKind.Maintenance.label,
                 listOf("車両名", "登録番号", "整備年月日", "整備時ODO(km)", "整備項目", "備考"),
-                list.map { m -> vcols(m.vehicleId) + listOf(Cell.Day(m.date), num(m.odo, unit = NumUnit.Km), text(m.item), text(m.note)) },
+                maint.map { m -> vcols(m.vehicleId) + listOf(Cell.Day(m.date), num(m.odo, unit = NumUnit.Km), text(m.item), text(m.note)) },
             )
         }
-        if (DataKind.Fuel in o.kinds) {
-            val list = db.fuel().range(o.vehicleId, from, to)
-            if (list.isNotEmpty()) tables += Table(
+        val fuels = if (DataKind.Fuel in o.kinds) db.fuel().range(o.vehicleId, from, to, o.onlyNew) else emptyList()
+        if (fuels.isNotEmpty()) {
+            tables += Table(
                 DataKind.Fuel.label,
                 listOf("車両名", "登録番号", "給油年月日", "給油場所", "給油時ODO(km)", "ガソリン種別", "給油量(L)", "単価(円/L)", "金額(円)"),
-                list.map { f ->
+                fuels.map { f ->
                     vcols(f.vehicleId) + listOf(Cell.Day(f.date), text(f.place), num(f.odo, unit = NumUnit.Km), text(f.gasType), num(f.liters, 2, NumUnit.Liter), num(f.unitPrice, unit = NumUnit.UnitPrice), num(f.amountYen, unit = NumUnit.Yen))
                 },
             )
@@ -128,6 +152,10 @@ object Exporter {
                     files += f
                 }
             }
+            val at = System.currentTimeMillis()
+            if (DataKind.Drives in o.kinds) mark(drives.map { it.id }, at) { ids, t -> db.drives().markExported(ids, t) }
+            mark(maint.map { it.id }, at) { ids, t -> db.maintenance().markExported(ids, t) }
+            mark(fuels.map { it.id }, at) { ids, t -> db.fuel().markExported(ids, t) }
         }
         if (DataKind.Route in o.kinds && drives.isNotEmpty()) {
             val kmlDir = File(out, "kml_$st").apply { mkdirs() }

@@ -61,9 +61,18 @@ interface DriveDao {
     @Query("SELECT * FROM drives WHERE vehicleId = :vehicleId AND startAt >= :from AND startAt < :to ORDER BY startAt")
     fun observeRange(vehicleId: Long, from: Long, to: Long): Flow<List<Drive>>
 
-    /** 期間内の運行(終了済み)。vehicleId が null ならすべての車両。 */
-    @Query("SELECT * FROM drives WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND endAt IS NOT NULL AND startAt >= :from AND startAt < :to ORDER BY startAt")
-    suspend fun finishedRange(vehicleId: Long?, from: Long, to: Long): List<Drive>
+    /** 期間内の運行(終了済み)。vehicleId が null ならすべての車両。onlyNew なら未エクスポートだけ。 */
+    @Query("SELECT * FROM drives WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND endAt IS NOT NULL AND startAt >= :from AND startAt < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY startAt")
+    suspend fun finishedRange(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Drive>
+
+    @Query("UPDATE drives SET exportedAt = :at WHERE id IN (:ids)")
+    suspend fun markExported(ids: List<Long>, at: Long)
+
+    @Query("SELECT MAX(exportedAt) FROM drives")
+    suspend fun lastExportedAt(): Long?
+
+    @Query("UPDATE drives SET exportedAt = NULL WHERE exportedAt = :at")
+    suspend fun unmarkExported(at: Long)
 
     /** 同じ住所で最後に使った名称(開始・終了のどちらでも)。 */
     @Query(
@@ -108,8 +117,17 @@ interface MaintenanceDao {
     @Query("SELECT * FROM maintenance WHERE vehicleId = :vehicleId AND item = :item ORDER BY date DESC, id DESC")
     fun observeItem(vehicleId: Long, item: String): Flow<List<Maintenance>>
 
-    @Query("SELECT * FROM maintenance WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to ORDER BY date, id")
-    suspend fun range(vehicleId: Long?, from: Long, to: Long): List<Maintenance>
+    @Query("SELECT * FROM maintenance WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY date, id")
+    suspend fun range(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Maintenance>
+
+    @Query("UPDATE maintenance SET exportedAt = :at WHERE id IN (:ids)")
+    suspend fun markExported(ids: List<Long>, at: Long)
+
+    @Query("SELECT MAX(exportedAt) FROM maintenance")
+    suspend fun lastExportedAt(): Long?
+
+    @Query("UPDATE maintenance SET exportedAt = NULL WHERE exportedAt = :at")
+    suspend fun unmarkExported(at: Long)
 
     @Insert
     suspend fun insert(m: Maintenance): Long
@@ -126,8 +144,17 @@ interface FuelDao {
     @Query("SELECT * FROM fuel WHERE vehicleId = :vehicleId ORDER BY date DESC, id DESC")
     fun observe(vehicleId: Long): Flow<List<Fuel>>
 
-    @Query("SELECT * FROM fuel WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to ORDER BY date, id")
-    suspend fun range(vehicleId: Long?, from: Long, to: Long): List<Fuel>
+    @Query("SELECT * FROM fuel WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY date, id")
+    suspend fun range(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Fuel>
+
+    @Query("UPDATE fuel SET exportedAt = :at WHERE id IN (:ids)")
+    suspend fun markExported(ids: List<Long>, at: Long)
+
+    @Query("SELECT MAX(exportedAt) FROM fuel")
+    suspend fun lastExportedAt(): Long?
+
+    @Query("UPDATE fuel SET exportedAt = NULL WHERE exportedAt = :at")
+    suspend fun unmarkExported(at: Long)
 
     @Insert
     suspend fun insert(f: Fuel): Long
@@ -141,7 +168,7 @@ interface FuelDao {
 
 @Database(
     entities = [Vehicle::class, Drive::class, TrackPoint::class, Maintenance::class, Fuel::class],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -160,11 +187,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 2→3: 運行・整備・給油に書き出し済みの日時を追加(未エクスポート分だけ書き出すため) */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE drives ADD COLUMN exportedAt INTEGER")
+                db.execSQL("ALTER TABLE maintenance ADD COLUMN exportedAt INTEGER")
+                db.execSQL("ALTER TABLE fuel ADD COLUMN exportedAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "aimdrivelog.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         db.execSQL("PRAGMA foreign_keys = ON")
