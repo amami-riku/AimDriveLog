@@ -62,11 +62,15 @@ interface DriveDao {
     fun observeRange(vehicleId: Long, from: Long, to: Long): Flow<List<Drive>>
 
     /** 期間内の運行(終了済み)。vehicleId が null ならすべての車両。onlyNew なら未エクスポートだけ。 */
-    @Query("SELECT * FROM drives WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND endAt IS NOT NULL AND startAt >= :from AND startAt < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY startAt")
+    @Query("SELECT * FROM drives WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND endAt IS NOT NULL AND startAt >= :from AND startAt < :to AND (:onlyNew = 0 OR (exportedAt IS NULL AND autoExportedAt IS NULL)) ORDER BY startAt")
     suspend fun finishedRange(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Drive>
 
     @Query("UPDATE drives SET exportedAt = :at WHERE id IN (:ids)")
     suspend fun markExported(ids: List<Long>, at: Long)
+
+    /** 自動エクスポートで書き出した印(「前回分を戻す」では外さない) */
+    @Query("UPDATE drives SET autoExportedAt = :at WHERE id = :id")
+    suspend fun markAutoExported(id: Long, at: Long)
 
     @Query("SELECT MAX(exportedAt) FROM drives")
     suspend fun lastExportedAt(): Long?
@@ -168,7 +172,7 @@ interface FuelDao {
 
 @Database(
     entities = [Vehicle::class, Drive::class, TrackPoint::class, Maintenance::class, Fuel::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -196,11 +200,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 3→4: 運行に自動エクスポートで書き出した日時を追加 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE drives ADD COLUMN autoExportedAt INTEGER")
+            }
+        }
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "aimdrivelog.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .addCallback(object : Callback() {
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         db.execSQL("PRAGMA foreign_keys = ON")

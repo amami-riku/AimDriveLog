@@ -1,6 +1,7 @@
 package jp.aimdrive.log
 
 import jp.aimdrive.log.data.Fuel
+import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.export.Cell
 import jp.aimdrive.log.export.Csv
 import jp.aimdrive.log.export.NumUnit
@@ -100,5 +101,21 @@ class LogicTest {
         assertTrue(sheet.contains("<t>給油時ODO</t>"))
         // CSV は今まで通り見出しに単位、値は数値のみ
         assertEquals("38.52", Csv.value(num(38.52, 2, NumUnit.Liter)))
+    }
+
+    @Test
+    fun autoExportFileNamesAreStablePerDrive() {
+        val tz = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Tokyo"))
+        try {
+            // 2026-12-28 09:05 JST
+            val (csv, jpg) = AutoExport.fileNames("マイ/カー", 1_798_416_300_000L)
+            assertEquals("AimDriveLog_運行記録_マイ_カー_20261228-0905.csv", csv)
+            assertEquals("AimDriveLog_走行レポート_マイ_カー_20261228-0905.jpg", jpg)
+            assertEquals(csv to jpg, AutoExport.fileNames("マイ/カー", 1_798_416_300_000L))
+            assertEquals("AimDriveLog_運行記録_車両_20261228-0905.csv", AutoExport.fileNames(null, 1_798_416_300_000L).first)
+        } finally {
+            TimeZone.setDefault(tz)
+        }
     }
 }

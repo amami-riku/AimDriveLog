@@ -16,6 +16,12 @@ data class AppSettings(
     val roadY: Float = 0f,
     val roadTilt: Float = 0f,
     val vehicleId: Long = 0,
+    /** 運行終了記録の保存後に、運行記録の CSV と走行レポートを保存先フォルダへ自動で書き出す */
+    val autoExport: Boolean = false,
+    /** 自動エクスポートの保存先フォルダ(端末のフォルダ選択で選んだ tree URI)。null は未設定。 */
+    val exportFolderUri: String? = null,
+    /** 保存先フォルダの表示名 */
+    val exportFolderName: String? = null,
 )
 
 class Prefs(context: Context) {
@@ -30,6 +36,9 @@ class Prefs(context: Context) {
         roadY = sp.getFloat("roadY", 0f),
         roadTilt = sp.getFloat("roadTilt", 0f),
         vehicleId = sp.getLong("vehicleId", 0),
+        autoExport = sp.getBoolean("autoExport", false),
+        exportFolderUri = sp.getString("exportFolderUri", null),
+        exportFolderName = sp.getString("exportFolderName", null),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
@@ -41,8 +50,37 @@ class Prefs(context: Context) {
             .putFloat("roadY", n.roadY)
             .putFloat("roadTilt", n.roadTilt)
             .putLong("vehicleId", n.vehicleId)
+            .putBoolean("autoExport", n.autoExport)
+            .putString("exportFolderUri", n.exportFolderUri)
+            .putString("exportFolderName", n.exportFolderName)
             .apply()
         state.value = n
+    }
+
+    // ---------- 自動エクスポートの未送信 ----------
+    private val pendingState = MutableStateFlow(readPending())
+    /** まだ保存先フォルダへ書き出せていない運行の ID */
+    val autoExportPending: StateFlow<Set<Long>> = pendingState.asStateFlow()
+
+    private fun readPending(): Set<Long> =
+        sp.getStringSet("autoExportPending", emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+
+    @Synchronized
+    fun updatePending(f: (Set<Long>) -> Set<Long>) {
+        val n = f(readPending())
+        // getStringSet が返す Set は書き換えてはいけないので、新しい Set を渡す
+        sp.edit().putStringSet("autoExportPending", n.map { it.toString() }.toHashSet()).commit()
+        pendingState.value = n
+    }
+
+    private val errorState = MutableStateFlow(sp.getString("autoExportError", null))
+    /** 自動エクスポートで最後に起きた問題(設定画面に出す)。null は問題なし。 */
+    val autoExportError: StateFlow<String?> = errorState.asStateFlow()
+
+    fun setAutoExportError(msg: String?) {
+        if (errorState.value == msg) return
+        sp.edit().putString("autoExportError", msg).apply()
+        errorState.value = msg
     }
 
     companion object {

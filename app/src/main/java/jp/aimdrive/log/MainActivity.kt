@@ -12,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.export.Exporter
 import jp.aimdrive.log.location.Permissions
 import jp.aimdrive.log.ui.MainScreen
@@ -51,6 +52,8 @@ class MainActivity : ComponentActivity() {
 
         // 古いエクスポートファイルはアプリ起動時に削除する
         Exporter.cleanOldFiles(this)
+        // 自動エクスポートの未送信があれば、もう一度予約する
+        AutoExport.schedule(this)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

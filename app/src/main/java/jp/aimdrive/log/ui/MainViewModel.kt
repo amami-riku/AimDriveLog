@@ -9,6 +9,7 @@ import jp.aimdrive.log.data.AppSettings
 import jp.aimdrive.log.data.Drive
 import jp.aimdrive.log.data.Prefs
 import jp.aimdrive.log.data.Vehicle
+import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.location.Ambient
 import jp.aimdrive.log.location.DriveTrackingService
 import jp.aimdrive.log.location.Prefectures
@@ -254,6 +255,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             DriveTrackingService.stop(getApplication())
             startedOdo.value = null
             show(null)
+            // 記録はアプリ内に保存済み。設定がオンなら CSV と走行レポートを保存先フォルダへ書き出す(オフラインなら後で)
+            AutoExport.onDriveFinished(getApplication(), r.id)
         }
     }
 
