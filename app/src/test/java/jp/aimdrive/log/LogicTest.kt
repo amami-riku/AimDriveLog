@@ -1,6 +1,10 @@
 package jp.aimdrive.log
 
 import jp.aimdrive.log.data.Fuel
+import jp.aimdrive.log.data.ServiceGuide
+import jp.aimdrive.log.data.ServiceKind
+import jp.aimdrive.log.data.ServiceLast
+import jp.aimdrive.log.data.ServiceLimit
 import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.export.Cell
 import jp.aimdrive.log.export.Csv
@@ -117,5 +121,32 @@ class LogicTest {
         } finally {
             TimeZone.setDefault(tz)
         }
+    }
+
+    private fun day(y: Int, m: Int, d: Int) = java.util.GregorianCalendar(y, m - 1, d).timeInMillis
+
+    @Test
+    fun serviceMonthsAreFullMonths() {
+        assertEquals(5, ServiceGuide.monthsBetween(day(2026, 6, 24), day(2026, 12, 23)))
+        assertEquals(6, ServiceGuide.monthsBetween(day(2026, 6, 23), day(2026, 12, 23)))
+        assertEquals(6, ServiceGuide.monthsBetween(day(2026, 8, 31), day(2027, 2, 28)))
+        assertEquals(0, ServiceGuide.monthsBetween(day(2027, 1, 1), day(2026, 12, 23)))
+    }
+
+    @Test
+    fun serviceIsDueByDistanceOrPeriod() {
+        val now = day(2026, 12, 23)
+        fun due(k: ServiceKind, last: ServiceLast?, odo: Int, l: ServiceLimit = k.standard) = ServiceGuide.status(k, last, odo, now, l).due
+        val recent = day(2026, 12, 1)
+        assertEquals(false, due(ServiceKind.OIL, ServiceLast(recent, 10_000), 14_999))
+        assertEquals(true, due(ServiceKind.OIL, ServiceLast(recent, 10_000), 15_000))
+        assertEquals(true, due(ServiceKind.OIL, ServiceLast(day(2026, 6, 23), 10_000), 10_100))
+        // 給油は期間では知らせない
+        assertEquals(false, due(ServiceKind.FUEL, ServiceLast(day(2020, 1, 1), 10_000), 10_399, ServiceLimit(400, 1)))
+        assertEquals(true, due(ServiceKind.FUEL, ServiceLast(recent, 10_000), 10_400))
+        // 記録なし・前回の ODO なし・目安が空欄(0)なら、その条件では知らせない
+        assertEquals(false, due(ServiceKind.TIRE, null, 90_000))
+        assertEquals(false, due(ServiceKind.TIRE, ServiceLast(recent, null), 90_000))
+        assertEquals(false, due(ServiceKind.BATTERY, ServiceLast(day(2010, 1, 1), 0), 200_000, ServiceLimit(0, 0)))
     }
 }

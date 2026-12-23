@@ -22,6 +22,8 @@ data class AppSettings(
     val exportFolderUri: String? = null,
     /** 保存先フォルダの表示名 */
     val exportFolderName: String? = null,
+    /** 給油・交換の目安(距離・期間)。初期値は標準値。 */
+    val serviceLimits: Map<ServiceKind, ServiceLimit> = ServiceGuide.standards,
 )
 
 class Prefs(context: Context) {
@@ -39,6 +41,9 @@ class Prefs(context: Context) {
         autoExport = sp.getBoolean("autoExport", false),
         exportFolderUri = sp.getString("exportFolderUri", null),
         exportFolderName = sp.getString("exportFolderName", null),
+        serviceLimits = ServiceKind.entries.associateWith { k ->
+            ServiceLimit(sp.getInt("guide_${k.name}_km", k.standard.km), sp.getInt("guide_${k.name}_months", k.standard.months))
+        },
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
@@ -53,6 +58,12 @@ class Prefs(context: Context) {
             .putBoolean("autoExport", n.autoExport)
             .putString("exportFolderUri", n.exportFolderUri)
             .putString("exportFolderName", n.exportFolderName)
+            .apply {
+                n.serviceLimits.forEach { (k, l) ->
+                    putInt("guide_${k.name}_km", l.km)
+                    putInt("guide_${k.name}_months", l.months)
+                }
+            }
             .apply()
         state.value = n
     }

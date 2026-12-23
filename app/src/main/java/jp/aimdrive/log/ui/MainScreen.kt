@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -84,6 +85,7 @@ fun MainScreen(vm: MainViewModel) {
     }
 
     val stage = StageState(
+        hold = settings.theme != "none" && !ambient.resolved,
         theme = settings.theme,
         wx = ambient.weather?.key ?: "sunny",
         pref = ambient.prefCode,
@@ -286,18 +288,21 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                     if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
                 }
             }
-            if (running == null || startedOdo != null) {
-                val shown = startedOdo ?: odo
-                Box(
-                    Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f)
-                        .graphicsLayer { alpha = if (startedOdo != null) odoBlink.value else 1f }
-                ) {
-                    Text(
-                        "ODO${Fmt.odo(shown)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
-                        modifier = Modifier.background(Color(0x59000000), RoundedCornerShape(10.dp))
-                            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
+            Column(
+                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ServiceIcons(vm, iconSize = (s * 0.075f).coerceAtLeast(22.dp))
+                // 運行中は ODO を見せない。アイコンの位置が動かないよう、場所は空けておく
+                val odoShown = running == null || startedOdo != null
+                Text(
+                    "ODO${Fmt.odo(startedOdo ?: odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = if (!odoShown) 0f else if (startedOdo != null) odoBlink.value else 1f }
+                        .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {})
+                        .background(Color(0x59000000), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                )
             }
             // Power ボタン
             val pw = s * 0.5f

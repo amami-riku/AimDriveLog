@@ -337,7 +337,7 @@ fun SettingsScreen(vm: MainViewModel) {
     val vehicles by vm.vehicles.collectAsState()
     val cur by vm.vehicle.collectAsState()
     val running by vm.running.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SheetHeader("アプリ設定", "‹ 戻る") { vm.show(null) }
         FieldLabel("テイスト", "背景を左右にスワイプしても切り替わります")
         Segmented(listOf("real" to "リアル", "pop" to "ポップ", "modern" to "モダン", "fancy" to "ファンシー", "none" to "なし"), s.theme, { t -> vm.updateSettings { it.copy(theme = t) } })
@@ -360,6 +360,7 @@ fun SettingsScreen(vm: MainViewModel) {
             },
         )
         PillButton("車両の管理(追加・編集・削除)", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Vehicles) }
+        ServiceGuideSettings(vm)
         PillButton("データのエクスポート", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Export) }
         AutoExportSettings(vm)
         PillButton("ライセンス・出典", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Licenses) }

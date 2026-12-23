@@ -8,6 +8,10 @@ import jp.aimdrive.log.data.AppDatabase
 import jp.aimdrive.log.data.AppSettings
 import jp.aimdrive.log.data.Drive
 import jp.aimdrive.log.data.Prefs
+import jp.aimdrive.log.data.ServiceGuide
+import jp.aimdrive.log.data.ServiceKind
+import jp.aimdrive.log.data.ServiceLast
+import jp.aimdrive.log.data.ServiceStatus
 import jp.aimdrive.log.data.Vehicle
 import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.location.Ambient
@@ -16,6 +20,8 @@ import jp.aimdrive.log.location.Prefectures
 import jp.aimdrive.log.location.Weather
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -67,6 +74,8 @@ data class AmbientState(
     val address: String = "",
     val prefCode: String = "none",
     val weather: Weather? = null,
+    /** 現在地と天気を一度でも調べ終えたか(取れなかった場合も true)。false の間は背景を出さずに待つ。 */
+    val resolved: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +105,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val currentOdo: StateFlow<Int> = vehicle.flatMapLatest { v ->
         if (v == null) flowOf(null) else db.drives().observeLastFinished(v.id)
     }.map { it?.endOdo ?: 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** 運行中も含めた今の ODO。運行中は開始 ODO + 走った距離。 */
+    private val liveOdo = combine(vehicle, running, currentOdo) { v, r, odo ->
+        if (r != null && r.vehicleId == v?.id) r.startOdo + (r.trackMeters / 1000).toInt() else odo
+    }
+
+    /** 給油・オイル・タイヤ・バッテリーの、前回からの走行距離・期間と目安の状態 */
+    val service: StateFlow<List<ServiceStatus>> = combine(
+        vehicle.flatMapLatest { v ->
+            if (v == null) flowOf(emptyMap<ServiceKind, ServiceLast?>())
+            else combine(ServiceKind.entries.map { k ->
+                if (k.item == null) db.fuel().observeLatest(v.id).map { f -> k to f?.let { ServiceLast(it.date, it.odo) } }
+                else db.maintenance().observeLatest(v.id, k.item).map { m -> k to m?.let { ServiceLast(it.date, it.odo) } }
+            }) { it.toMap() }
+        },
+        liveOdo,
+        settings,
+        // 期間の判定は1時間ごとに見直す
+        flow { while (true) { emit(Unit); delay(3_600_000L) } },
+    ) { last, odo, s, _ ->
+        val now = System.currentTimeMillis()
+        ServiceKind.entries.map { k -> ServiceGuide.status(k, last[k], odo, now, s.serviceLimits[k] ?: k.standard) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _ambient = MutableStateFlow(AmbientState())
     val ambient: StateFlow<AmbientState> = _ambient.asStateFlow()
@@ -173,14 +205,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun refreshAmbient(): AmbientState {
         val ctx = getApplication<Application>()
-        val loc = Ambient.currentLocation(ctx) ?: return _ambient.value
-        val addr = Ambient.address(ctx, loc.latitude, loc.longitude)
-        val wx = Ambient.weather(loc.latitude, loc.longitude) ?: _ambient.value.weather
+        val loc = Ambient.currentLocation(ctx)
+        if (loc == null) {
+            _ambient.value = _ambient.value.copy(resolved = true)
+            return _ambient.value
+        }
+        // 背景を早く出せるよう、住所と天気は同時に取る
+        val (addr, wx) = coroutineScope {
+            val a = async { Ambient.address(ctx, loc.latitude, loc.longitude) }
+            val w = async { Ambient.weather(loc.latitude, loc.longitude) }
+            a.await() to (w.await() ?: _ambient.value.weather)
+        }
         val st = AmbientState(
             lat = loc.latitude, lon = loc.longitude,
             address = addr.ifEmpty { _ambient.value.address },
             prefCode = if (addr.isNotEmpty()) Prefectures.codeOf(addr) else _ambient.value.prefCode,
             weather = wx,
+            resolved = true,
         )
         _ambient.value = st
         return st

@@ -12,7 +12,13 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;color:#fff;font:1
 .cv img{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .cv img.road{object-fit:cover}
 .old,.fadein{transition:opacity 2s ease}
-.oldg{position:absolute;inset:0;background:linear-gradient(#2a2f37,#15181c);pointer-events:none}
+/* 幕: 起動時とテイストの切り替え中に背景を隠す。新しい背景がそろってから幕を薄くして、背景をフェードインさせる */
+.cover{position:absolute;inset:0;z-index:2;background:#111;pointer-events:none;opacity:0;transition:opacity 1.5s ease}
+.ia.covered .cover{opacity:1;transition:opacity .3s ease}
+.wait{position:absolute;left:0;right:0;top:50%;text-align:center;font-size:13px;color:#9aa3ad;opacity:0}
+.ia.hold .wait{opacity:1;transition:opacity .5s 1s}
+.wxi{transition:opacity .3s}
+.ia.covered .wxi{opacity:0}
 .ia>.bgsky.old{z-index:0}
 .cv img.car{inset:auto;left:26.7%;top:49.2%;width:46.4%;height:auto}
 .cv.flip img.car{transform:scaleX(-1)}
@@ -31,10 +37,11 @@ html,body{margin:0;height:100%;background:#111;overflow:hidden;color:#fff;font:1
 .ia.adj .loc,.ia.adj .wxi,.ia.adj .tag{display:none}
 .toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.6);padding:6px 16px;border-radius:999px;font-size:16px;white-space:nowrap;z-index:4;opacity:0;transition:opacity .3s;pointer-events:none}
 .toast.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.ia.running img.car{animation:none}}
+@media (prefers-reduced-motion:reduce){.cover,.ia.covered .cover{transition:none}.ia.running img.car{animation:none}}
 </style></head><body>
-<section class="ia" id="ia">
+<section class="ia covered" id="ia">
  <img class="bgsky" id="bgsky" alt=""><div class="cv" id="cv"></div>
+ <div class="cover"><span class="wait">背景を準備中…</span></div>
  <span class="tag" id="tag"></span>
  <span class="loc" id="loc"></span>
  <div class="wxi off" id="wxi"><img id="wxIcon" src="icon/temperature_icon_white.webp" alt=""><span id="wxT"></span></div>
@@ -49,15 +56,15 @@ window.addEventListener('error',e=>{if(e.target&&e.target.tagName==='IMG')report
 function layout(){const ia=$('ia'),cv=$('cv'),W=ia.clientWidth,H=ia.clientHeight;if(!W||!H)return;const w=Math.max(W,Math.min(H*1.5,W*1.9));cv.style.width=w+'px';cv.style.height=(w*2/3)+'px';}
 addEventListener('resize',layout);
 // 表示の状態。アプリ側(Kotlin)から stage.set({...}) で変える。
-const S={theme:'pop',time:'auto',wx:'sunny',pref:'none',dir:'left',road:'show',running:false,ry:0,rr:0,adj:false,loc:'',temp:null,tag:false,real:{},car:'car.webp'};
+// hold は「現在地と天気がまだ分からないので背景を出さずに待つ」。最初の set() が来るまでは必ず待つ。
+const S={hold:true,theme:'pop',time:'auto',wx:'sunny',pref:'none',dir:'left',road:'show',running:false,ry:0,rr:0,adj:false,loc:'',temp:null,tag:false,real:{},car:'car.webp'};
 const THN={real:'リアル',pop:'ポップ',modern:'モダン',fancy:'ファンシー',none:'なし'};
 const WXN={sunny:'晴',partly:'晴時々曇',cloudy:'曇',rain:'雨',snow:'雪',thunder:'雷',fog:'霧',wind:'強風'};
 const front=['rain','snow','thunder','fog','wind'];
 const realPick={};
 function realSrc(c){const n=S.real[c]||0;if(!n)return `pref/map/${c}.svg`;if(!realPick[c])realPick[c]=1+Math.floor(Math.random()*n);return `pref/real/${c}_${String(realPick[c]).padStart(2,'0')}.webp`;}
 function curTime(){if(S.time!=='auto')return S.time;const h=new Date().getHours();return h>=5&&h<10?'morning':h<16?'noon':h<19?'evening':'night';}
-let prevSig=null;
-// 切り替えのときは、変わった層だけを残して2秒でフェードさせる。変わらない層(空・写真・色かぶり・車など)は
+// 同じテイストのまま層が変わる(天気・時間帯・都道府県・運行開始など)ときは、変わった層だけを残して2秒でフェードさせる。変わらない層(空・写真・色かぶり・車など)は
 // そのまま使い続ける。全部の層を作り直して古い層を重ねてフェードさせると、大きな画像の層が一度に倍になり、
 // スマホの WebView では描き切れずに一瞬消える(背景が点滅する)ため。
 const FADE=2000;
@@ -69,56 +76,96 @@ function layerEl(k){
  if(k.startsWith('road/'))i.className='rd'+(k.includes('road_real')?' road':'');else if(k.startsWith('wx/'))i.className='wx';
  return i;
 }
-function drawBg(){
- const t=S.theme,w=S.wx,tm=curTime(),cv=$('cv'),run=S.running,sky=$('bgsky');
- const anim=!!prevSig&&!matchMedia('(prefers-reduced-motion:reduce)').matches;
- let f=[];
- if(t!=='none'){
-  const sk=t==='modern'?'modern':t==='fancy'?'fancy':'smooth';
-  const nb=tm==='night'&&(w==='sunny'||w==='partly');
-  f=[`time/${sk}/sky_${tm}.svg`,`wx/${t}/${w}${nb?'_night':''}_back.svg`,
-   ...((t==='pop'||t==='modern')&&S.pref!=='none'?[`pref/${t}/${S.pref}.svg`]:[]),
-   ...(t==='real'&&S.pref!=='none'?[realSrc(S.pref)]:[]),
-   ...(S.road==='hide'?[]:t==='real'?(run?[`road/road_real_${S.dir}_clean.webp`,`road/road_real_${S.dir}_run.svg`]:[`road/road_real_${S.dir}.webp`]):[`road/road_${t}_${S.dir}${run?'_run':''}.svg`]),`time/${sk}/tint_${tm}.svg`,'CAR:'+S.car];
-  if(front.includes(w)&&!(t==='real'&&w==='wind'))f.push(`wx/${t}/${w}_front.svg`);
- } else f=['CAR:'+S.car];
- const sig=f.join('|');
+// 今の状態で重ねる層(下から順)
+function layers(){
+ const t=S.theme,w=S.wx,tm=curTime(),run=S.running;
+ if(t==='none')return ['CAR:'+S.car];
+ const sk=t==='modern'?'modern':t==='fancy'?'fancy':'smooth';
+ const nb=tm==='night'&&(w==='sunny'||w==='partly');
+ const f=[`time/${sk}/sky_${tm}.svg`,`wx/${t}/${w}${nb?'_night':''}_back.svg`,
+  ...((t==='pop'||t==='modern')&&S.pref!=='none'?[`pref/${t}/${S.pref}.svg`]:[]),
+  ...(t==='real'&&S.pref!=='none'?[realSrc(S.pref)]:[]),
+  ...(S.road==='hide'?[]:t==='real'?(run?[`road/road_real_${S.dir}_clean.webp`,`road/road_real_${S.dir}_run.svg`]:[`road/road_real_${S.dir}.webp`]):[`road/road_${t}_${S.dir}${run?'_run':''}.svg`]),`time/${sk}/tint_${tm}.svg`,'CAR:'+S.car];
+ if(front.includes(w)&&!(t==='real'&&w==='wind'))f.push(`wx/${t}/${w}_front.svg`);
+ return f;
+}
+// 層の役割。同じ役割の古い層があれば差し替え、なければ新しく増えた層
+function kind(k){
+ if(k.startsWith('CAR:'))return 'car';
+ if(k.startsWith('time/'))return k.includes('/tint_')?'tint':'sky';
+ if(k.startsWith('wx/'))return k.includes('_front')?'front':'back';
+ if(k.startsWith('road/road_real')&&k.endsWith('_run.svg'))return 'lines';
+ return k.split('/')[0];
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+const covered=()=>$('ia').classList.contains('covered');
+// 画像をすぐ描ける状態にする(読めない画像があっても先へ進む)
+const ready=el=>Promise.race([el.decode().catch(()=>{if(!el.naturalWidth)report('読めない画像: '+(el.getAttribute('src')||''));}),sleep(10000)]);
+let drawSeq=0,shownTheme=null;
+// 背景を描き直す。設定のテイスト以外の背景や、読み込み途中の背景は見せない。
+// - 最初の表示・テイストの切り替え: 幕で隠し、新しい背景の画像が全部そろってから入れ替えて、幕を薄くする(フェードイン)
+// - 同じテイストの中での変化: 画像がそろうまで今の背景のまま待ち、変わった層だけをフェードさせる
+async function drawBg(){
+ const my=++drawSeq,ia=$('ia');
+ updateText();applyRoad();
+ ia.classList.toggle('hold',S.hold);
+ if(S.hold){ia.classList.add('covered');return;}
+ const theme=S.theme,hidden=covered()||shownTheme!==theme;
+ const hide=shownTheme===null?0:sleep(300);
+ if(hidden)ia.classList.add('covered');
+ const f=layers(),have=new Set(liveLayers().map(e=>e.dataset.k));
+ const fresh=new Map(f.filter(k=>!have.has(k)).map(k=>[k,layerEl(k)]));
+ await Promise.all([...[...fresh.values()].map(ready),hidden?hide:0]);
+ if(my!==drawSeq)return; // 待っている間に次の変更が来た
+ swapLayers(f,fresh,!hidden&&!matchMedia('(prefers-reduced-motion:reduce)').matches);
+ shownTheme=theme;
+ autoInk();
+ if(!hidden)return;
+ if(S.theme!=='none')await ready($('bgsky'));
+ await frame();
+ if(my===drawSeq)ia.classList.remove('covered');
+}
+// 今ある層(フェードアウト中の古い層は除く)
+function liveLayers(){return [...$('cv').children].filter(e=>!e.classList.contains('old'));}
+function swapLayers(f,fresh,anim){
+ const cv=$('cv'),sky=$('bgsky'),none=S.theme==='none';
  // 画面の外側を埋める空(.bgsky)。変わったときだけ古いものを重ねてフェード
- const wasNone=cv.classList.contains('none');
- const skySrc=t==='none'?'':f[0];
- if((sky.dataset.k||'')!==skySrc||(prevSig&&wasNone!==(t==='none'))){
-  if(anim&&prevSig){let o;if(wasNone){o=document.createElement('div');o.className='oldg bgsky';}else{o=sky.cloneNode();o.id='';}sky.after(o);fadeOut(o);}
-  sky.dataset.k=skySrc;sky.style.display=t==='none'?'none':'';if(skySrc)sky.src=skySrc;
+ const skySrc=none?'':f[0];
+ if((sky.dataset.k||'')!==skySrc){
+  if(anim){const o=sky.cloneNode();o.id='';sky.after(o);fadeOut(o);}
+  sky.dataset.k=skySrc;sky.style.display=none?'none':'';if(skySrc)sky.src=skySrc;
  }
- cv.classList.toggle('flip',S.dir==='right');cv.classList.toggle('none',t==='none');
- // 今ある層(フェード中の古い層は除く)を、同じ画像なら使い回す
- const cur=[...cv.children].filter(e=>e.tagName==='IMG'&&!e.classList.contains('old'));
- const pool=new Map();for(const e of cur){const k=e.dataset.k;if(!pool.has(k))pool.set(k,[]);pool.get(k).push(e);}
- const want=f.map(k=>{const a=pool.get(k);if(a&&a.length)return {el:a.shift(),fresh:false};return {el:layerEl(k),fresh:true};});
- const keep=new Set(want.map(x=>x.el));
+ cv.classList.toggle('flip',S.dir==='right');cv.classList.toggle('none',none);
+ // 同じ画像の層は使い回す
+ const cur=liveLayers(),pool=new Map(cur.map(e=>[e.dataset.k,e]));
+ const want=f.map(k=>pool.get(k)||fresh.get(k)||layerEl(k));
+ const keep=new Set(want);
  // 残る層・新しい層を順に並べる(なくなる層・フェード中の層は飛ばして見る)
  const nextKept=n=>{while(n&&!keep.has(n))n=n.nextSibling;return n;};
  // なくなる層は、もとの並びで次にあった残る層のすぐ下に置き直す(差し替わった新しい層の上でフェードアウトする)
  const gone=cur.filter(e=>!keep.has(e)).map(e=>[e,nextKept(e.nextSibling)]);
  let prev=null;
- for(const {el} of want){
+ for(const el of want){
   const at=nextKept(prev?prev.nextSibling:cv.firstChild);
   if(at!==el)cv.insertBefore(el,at);
   prev=el;
  }
  for(const [e,next] of gone)cv.insertBefore(e,next);
- // 何もない(なし)からの切り替え: 灰色のグラデーションを車の下に重ねてフェード
- if(anim&&wasNone&&t!=='none'){const g=document.createElement('div');g.className='oldg';const car=cv.querySelector('img.car:not(.old)');car?car.before(g):cv.append(g);fadeOut(g);}
  for(const [e] of gone){if(anim&&!e.classList.contains('car'))fadeOut(e);else e.remove();}
- if(anim)for(const x of want)if(x.fresh&&x.el.dataset.k.includes('_front'))fadeIn(x.el);
- prevSig=sig;
+ // 差し替えではなく増えた層と、前景の天気はフェードイン
+ const replaced=new Set(gone.map(([e])=>kind(e.dataset.k)));
+ if(anim)for(const el of want){const k=kind(el.dataset.k);if(!pool.has(el.dataset.k)&&k!=='car'&&(k==='front'||!replaced.has(k)))fadeIn(el);}
+ // 幕で隠している間は、フェード途中の古い層も片付ける
+ if(!anim)for(const e of document.querySelectorAll('.old'))e.remove();
+}
+function updateText(){
  $('tag').style.display=S.tag?'':'none';
- $('tag').textContent=`${THN[t]}｜${WXN[w]}・${{morning:'朝',noon:'昼',evening:'夕',night:'夜'}[tm]}`;
+ $('tag').textContent=`${THN[S.theme]}｜${WXN[S.wx]}・${{morning:'朝',noon:'昼',evening:'夕',night:'夜'}[curTime()]}`;
  $('loc').textContent=S.loc||'';
- $('wxi').classList.toggle('off',S.temp===null||S.temp===undefined||S.temp==='');
- $('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';
- applyRoad();
- autoInk();
+ const off=S.temp===null||S.temp===undefined||S.temp==='';
+ $('wxi').classList.toggle('off',off);
+ $('wxT').textContent=off?'':`${S.temp}℃`;
 }
 function applyRoad(){const cv=$('cv'),y=+S.ry||0,r=+S.rr||0;cv.style.setProperty('--ry',y+'%');cv.style.setProperty('--rr',r+'deg');cv.style.setProperty('--rs',1+(Math.abs(y)*1.6+Math.abs(r)*2.2)/100);$('ia').classList.toggle('adj',!!S.adj);$('ia').classList.toggle('running',!!S.running);}
 // 気温の文字色：背景の明るさを測って白か黒を選ぶ
@@ -149,14 +196,14 @@ $('ia').addEventListener('pointerup',e=>{if(x0===null||S.adj)return;const dx=e.c
 setInterval(()=>{if(S.time==='auto'){const k=curTime();if(k!==window._lastTm){window._lastTm=k;drawBg();}}},60000);
 window._lastTm=curTime();
 window.stage={
- set(o){const bgKeys=['theme','time','wx','pref','dir','road','running','car'];let bg=false;const prevPref=S.pref;for(const k in o){if(bgKeys.includes(k)&&S[k]!==o[k])bg=true;S[k]=o[k];}
+ set(o){const bgKeys=['hold','theme','time','wx','pref','dir','road','running','car'];let bg=false;const prevPref=S.pref;for(const k in o){if(bgKeys.includes(k)&&S[k]!==o[k])bg=true;S[k]=o[k];}
   // 写真は都道府県が変わったときだけ選び直す(毎回選び直すと、運行開始・終了のたびに写真が替わってしまう)
   if(o.pref!==undefined&&o.pref!==prevPref)delete realPick[o.pref];
-  if(bg)drawBg();else{applyRoad();$('loc').textContent=S.loc||'';$('wxi').classList.toggle('off',S.temp===null||S.temp===undefined);$('wxT').textContent=S.temp!==null&&S.temp!==undefined?`${S.temp}℃`:'';$('tag').style.display=S.tag?'':'none';}},
+  if(bg)drawBg();else{updateText();applyRoad();}},
  toast
 };
 layout();
-drawBg();
+updateText();
 setTimeout(()=>{layout();const r=$('cv').getBoundingClientRect();if(r.width<10||r.height<10||$('ia').clientHeight<10)report('背景の大きさが0です('+innerWidth+'×'+innerHeight+')');},1500);
 window.AimStage&&AimStage.onReady();
 </script></body></html>
