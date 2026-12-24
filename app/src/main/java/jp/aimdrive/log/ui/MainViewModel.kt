@@ -46,8 +46,11 @@ sealed interface Sheet {
     data object Settings : Sheet
     data object Vehicles : Sheet
     data class VehicleEdit(val vehicleId: Long?) : Sheet
-    data class MaintenanceForm(val item: String) : Sheet
-    data object FuelForm : Sheet
+    /** 整備履歴の一覧。item は絞り込む項目名(null はすべて)。 */
+    data class ServiceHistoryList(val item: String? = null) : Sheet
+    /** editId を渡すと、その記録の編集だけをして back に戻る(整備履歴の一覧から開いたとき) */
+    data class MaintenanceForm(val item: String, val editId: Long? = null, val back: Sheet? = null) : Sheet
+    data class FuelForm(val editId: Long? = null, val back: Sheet? = null) : Sheet
     data object Export : Sheet
     data class Report(val driveId: Long, val back: Sheet?) : Sheet
     data object Licenses : Sheet

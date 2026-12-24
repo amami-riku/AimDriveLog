@@ -123,13 +123,17 @@ fun PillButton(text: String, kind: BtnKind, modifier: Modifier = Modifier, enabl
 }
 
 @Composable
-fun SheetHeader(title: String, back: String? = null, onBack: (() -> Unit)? = null) {
+fun SheetHeader(title: String, back: String? = null, onBack: (() -> Unit)? = null, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null && onBack != null) {
             SmallButton(back, onClick = onBack)
             Spacer(Modifier.width(12.dp))
         }
-        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            Spacer(Modifier.width(12.dp))
+            SmallButton(action, onClick = onAction)
+        }
     }
 }
 
