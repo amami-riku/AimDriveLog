@@ -244,7 +244,7 @@ fun ServiceHistoryScreen(vm: MainViewModel, item: String?) {
     val list by flow.collectAsState(initial = null)
     val here = Sheet.ServiceHistoryList(item)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetHeader("整備履歴の一覧", "‹ 閉じる", { vm.show(null) })
+        SheetHeader("整備履歴の一覧", "‹ 閉じる") { vm.show(null) }
         Choice("表示する項目", listOf(ALL_ITEMS) + ServiceHistory.items, item ?: ALL_ITEMS, { t -> vm.show(Sheet.ServiceHistoryList(t.takeIf { it != ALL_ITEMS })) })
         val records = list ?: return@Column
         if (records.isEmpty()) {

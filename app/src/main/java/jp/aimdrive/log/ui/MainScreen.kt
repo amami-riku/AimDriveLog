@@ -369,7 +369,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
         Triple("btn/garage.webp", "その他整備", jp.aimdrive.log.data.MaintenanceItems.OTHER),
     )
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        SheetHeader("整備記録", "‹ メインへ", onBack, "履歴一覧 ›") { vm.show(Sheet.ServiceHistoryList()) }
+        SheetHeader("整備記録", "‹ メインへ", "履歴一覧 ›", { vm.show(Sheet.ServiceHistoryList()) }, onBack)
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val cell = minOf(maxWidth / 3.6f, maxHeight / 2.7f)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
