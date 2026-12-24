@@ -167,6 +167,8 @@ fun MainScreen(vm: MainViewModel) {
 fun backOf(s: Sheet?): Sheet? = when (s) {
     is Sheet.EditDrive -> s.dayStart?.let { Sheet.DayList(it) }
     is Sheet.Report -> s.back
+    is Sheet.MaintenanceForm -> s.back
+    is Sheet.FuelForm -> s.back
     is Sheet.Vehicles, is Sheet.Export, is Sheet.Licenses -> Sheet.Settings
     is Sheet.VehicleEdit -> Sheet.Vehicles
     else -> null
@@ -180,8 +182,9 @@ private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
         is Sheet.Settings -> SettingsScreen(vm)
         is Sheet.Vehicles -> VehiclesScreen(vm)
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
-        is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item)
-        is Sheet.FuelForm -> FuelScreen(vm)
+        is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item, sheet.editId, sheet.back)
+        is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back)
+        is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet.item)
         is Sheet.Export -> ExportScreen(vm)
         is Sheet.Report -> ReportScreen(vm, sheet.driveId, sheet.back)
         is Sheet.Licenses -> LicensesScreen(vm)
@@ -366,7 +369,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
         Triple("btn/garage.webp", "その他整備", jp.aimdrive.log.data.MaintenanceItems.OTHER),
     )
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        SheetHeader("整備記録", "‹ メインへ", onBack)
+        SheetHeader("整備記録", "‹ メインへ", onBack, "履歴一覧 ›") { vm.show(Sheet.ServiceHistoryList()) }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val cell = minOf(maxWidth / 3.6f, maxHeight / 2.7f)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {
@@ -375,7 +378,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
                         row.forEach { (img, label, item) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 ImageButton(img, label, Modifier.size(cell)) {
-                                    vm.show(if (item == null) Sheet.FuelForm else Sheet.MaintenanceForm(item))
+                                    vm.show(if (item == null) Sheet.FuelForm() else Sheet.MaintenanceForm(item))
                                 }
                                 Text(label, color = Color.White, fontSize = 12.sp)
                             }

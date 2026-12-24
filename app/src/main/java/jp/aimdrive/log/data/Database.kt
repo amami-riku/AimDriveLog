@@ -124,6 +124,12 @@ interface MaintenanceDao {
     @Query("SELECT * FROM maintenance WHERE vehicleId = :vehicleId AND item = :item ORDER BY date DESC, id DESC")
     fun observeItem(vehicleId: Long, item: String): Flow<List<Maintenance>>
 
+    @Query("SELECT * FROM maintenance WHERE vehicleId = :vehicleId ORDER BY date DESC, id DESC")
+    fun observe(vehicleId: Long): Flow<List<Maintenance>>
+
+    @Query("SELECT * FROM maintenance WHERE id = :id")
+    suspend fun get(id: Long): Maintenance?
+
     @Query("SELECT * FROM maintenance WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY date, id")
     suspend fun range(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Maintenance>
 
@@ -153,6 +159,9 @@ interface FuelDao {
 
     @Query("SELECT * FROM fuel WHERE vehicleId = :vehicleId ORDER BY date DESC, id DESC")
     fun observe(vehicleId: Long): Flow<List<Fuel>>
+
+    @Query("SELECT * FROM fuel WHERE id = :id")
+    suspend fun get(id: Long): Fuel?
 
     @Query("SELECT * FROM fuel WHERE (:vehicleId IS NULL OR vehicleId = :vehicleId) AND date >= :from AND date < :to AND (:onlyNew = 0 OR exportedAt IS NULL) ORDER BY date, id")
     suspend fun range(vehicleId: Long?, from: Long, to: Long, onlyNew: Boolean): List<Fuel>

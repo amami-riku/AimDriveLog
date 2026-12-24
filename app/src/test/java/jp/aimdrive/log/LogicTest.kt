@@ -1,7 +1,10 @@
 package jp.aimdrive.log
 
 import jp.aimdrive.log.data.Fuel
+import jp.aimdrive.log.data.Maintenance
+import jp.aimdrive.log.data.MaintenanceItems
 import jp.aimdrive.log.data.ServiceGuide
+import jp.aimdrive.log.data.ServiceHistory
 import jp.aimdrive.log.data.ServiceKind
 import jp.aimdrive.log.data.ServiceLast
 import jp.aimdrive.log.data.ServiceLimit
@@ -148,5 +151,27 @@ class LogicTest {
         assertEquals(false, due(ServiceKind.TIRE, null, 90_000))
         assertEquals(false, due(ServiceKind.TIRE, ServiceLast(recent, null), 90_000))
         assertEquals(false, due(ServiceKind.BATTERY, ServiceLast(day(2010, 1, 1), 0), 200_000, ServiceLimit(0, 0)))
+    }
+
+    @Test
+    fun serviceHistoryMergesNewestFirst() {
+        val d1 = day(2026, 12, 1)
+        val d2 = day(2026, 12, 2)
+        val m = listOf(
+            Maintenance(id = 1, vehicleId = 1, date = d1, odo = 100, item = MaintenanceItems.OIL),
+            Maintenance(id = 2, vehicleId = 1, date = d2, odo = null, item = MaintenanceItems.WASH),
+        )
+        val f = listOf(
+            Fuel(id = 1, vehicleId = 1, date = d2, odo = 200),
+            Fuel(id = 2, vehicleId = 1, date = d1, odo = 150),
+        )
+        fun rows(item: String?) = ServiceHistory.merge(m, f, item).map { it.item to it.id }
+        assertEquals(
+            listOf(ServiceHistory.FUEL to 1L, MaintenanceItems.WASH to 2L, ServiceHistory.FUEL to 2L, MaintenanceItems.OIL to 1L),
+            rows(null),
+        )
+        assertEquals(listOf(ServiceHistory.FUEL to 1L, ServiceHistory.FUEL to 2L), rows(ServiceHistory.FUEL))
+        assertEquals(listOf(MaintenanceItems.OIL to 1L), rows(MaintenanceItems.OIL))
+        assertEquals(emptyList<Pair<String, Long>>(), rows(MaintenanceItems.TIRE))
     }
 }

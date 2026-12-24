@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,9 +55,12 @@ import jp.aimdrive.log.data.Fuel
 import jp.aimdrive.log.data.GasTypes
 import jp.aimdrive.log.data.MAX_VEHICLES
 import jp.aimdrive.log.data.Maintenance
+import jp.aimdrive.log.data.ServiceHistory
+import jp.aimdrive.log.data.ServiceRecord
 import jp.aimdrive.log.data.Vehicle
 import jp.aimdrive.log.export.AutoExport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +87,7 @@ private fun String.toDoubleOrNullLoose() = replace(",", "").trim().toDoubleOrNul
 // ---------- 整備記録 ----------
 
 @Composable
-fun MaintenanceScreen(vm: MainViewModel, item: String) {
+fun MaintenanceScreen(vm: MainViewModel, item: String, editId: Long? = null, back: Sheet? = null) {
     val vehicle by vm.vehicle.collectAsState()
     val odoNow by vm.currentOdo.collectAsState()
     val flow = remember(vehicle?.id, item) { vehicle?.let { vm.db.maintenance().observeItem(it.id, item) } ?: flowOf(emptyList()) }
@@ -93,9 +98,16 @@ fun MaintenanceScreen(vm: MainViewModel, item: String) {
     var note by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     fun reset() { editing = null; date = Fmt.dayStart(System.currentTimeMillis()); odo = odoNow; note = "" }
+    fun edit(m: Maintenance) { editing = m; date = m.date; odo = m.odo ?: 0; note = m.note }
+    // 一覧から開いたときは、保存・削除したら一覧へ戻る
+    fun finish() { if (editId != null) vm.show(back) else reset() }
+    LaunchedEffect(editId) {
+        if (editId != null) vm.db.maintenance().get(editId)?.let { edit(it) } ?: vm.show(back)
+    }
 
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetHeader("${item}の記録", "‹ 閉じる") { vm.show(null) }
+        SheetHeader("${item}の記録", if (editId == null) "‹ 閉じる" else "‹ 一覧") { vm.show(back) }
+        if (editId != null && editing == null) { Text("読み込み中…", color = Muted); return@Column }
         Text(if (editing == null) "新しい記録" else "記録の編集", color = Green, fontWeight = FontWeight.Bold)
         FieldLabel("整備年月日")
         DateTimeDrums(date, { date = Fmt.dayStart(it) }, withTime = false)
@@ -106,26 +118,26 @@ fun MaintenanceScreen(vm: MainViewModel, item: String) {
             if (editing != null) {
                 PillButton("削除", BtnKind.Danger, Modifier.weight(1f)) {
                     val e = editing ?: return@PillButton
-                    scope.launch { vm.db.maintenance().delete(e); reset(); vm.toast("削除しました") }
+                    scope.launch { vm.db.maintenance().delete(e); finish(); vm.toast("削除しました") }
                 }
             }
-            PillButton(if (editing == null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null) vm.show(null) else reset() }
+            PillButton(if (editing == null || editId != null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null || editId != null) vm.show(back) else reset() }
             PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
                 val v = vehicle ?: return@PillButton
                 scope.launch {
                     val e = editing
                     if (e == null) vm.db.maintenance().insert(Maintenance(vehicleId = v.id, date = date, odo = odo, item = item, note = note))
                     else vm.db.maintenance().update(e.copy(date = date, odo = odo, note = note))
-                    reset(); vm.toast("保存しました")
+                    finish(); vm.toast("保存しました")
                 }
             }
         }
-        if (list.isNotEmpty()) {
+        if (editId == null && list.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text("これまでの記録(タップで編集)", color = Muted, fontSize = 12.sp)
             list.forEach { m ->
                 RecordRow("${Fmt.date(m.date)}  ODO ${m.odo?.let { Fmt.odo(it) } ?: "-"} km", m.note) {
-                    editing = m; date = m.date; odo = m.odo ?: 0; note = m.note
+                    edit(m)
                 }
             }
         }
@@ -136,7 +148,7 @@ fun MaintenanceScreen(vm: MainViewModel, item: String) {
 // ---------- 給油記録 ----------
 
 @Composable
-fun FuelScreen(vm: MainViewModel) {
+fun FuelScreen(vm: MainViewModel, editId: Long? = null, back: Sheet? = null) {
     val vehicle by vm.vehicle.collectAsState()
     val odoNow by vm.currentOdo.collectAsState()
     val flow = remember(vehicle?.id) { vehicle?.let { vm.db.fuel().observe(it.id) } ?: flowOf(emptyList()) }
@@ -157,10 +169,21 @@ fun FuelScreen(vm: MainViewModel) {
         editing = null; date = Fmt.dayStart(System.currentTimeMillis()); odo = odoNow; liters = ""; price = ""
         list.firstOrNull()?.let { place = it.place; gas = it.gasType }
     }
+    fun edit(f: Fuel) {
+        editing = f; date = f.date; place = f.place; odo = f.odo ?: 0; gas = f.gasType
+        liters = f.liters?.let { "%.2f".format(Locale.US, it) } ?: ""
+        price = f.unitPrice?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: ""
+    }
+    // 一覧から開いたときは、保存・削除したら一覧へ戻る
+    fun finish() { if (editId != null) vm.show(back) else reset() }
+    LaunchedEffect(editId) {
+        if (editId != null) vm.db.fuel().get(editId)?.let { edit(it) } ?: vm.show(back)
+    }
     val l = liters.toDoubleOrNullLoose()
     val p = price.toDoubleOrNullLoose()
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetHeader("給油記録", "‹ 閉じる") { vm.show(null) }
+        SheetHeader("給油記録", if (editId == null) "‹ 閉じる" else "‹ 一覧") { vm.show(back) }
+        if (editId != null && editing == null) { Text("読み込み中…", color = Muted); return@Column }
         Text(if (editing == null) "新しい記録" else "記録の編集", color = Green, fontWeight = FontWeight.Bold)
         FieldLabel("給油年月日")
         DateTimeDrums(date, { date = Fmt.dayStart(it) }, withTime = false)
@@ -177,10 +200,10 @@ fun FuelScreen(vm: MainViewModel) {
             if (editing != null) {
                 PillButton("削除", BtnKind.Danger, Modifier.weight(1f)) {
                     val e = editing ?: return@PillButton
-                    scope.launch { vm.db.fuel().delete(e); reset(); vm.toast("削除しました") }
+                    scope.launch { vm.db.fuel().delete(e); finish(); vm.toast("削除しました") }
                 }
             }
-            PillButton(if (editing == null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null) vm.show(null) else reset() }
+            PillButton(if (editing == null || editId != null) "キャンセル" else "新規に戻る", BtnKind.Ng, Modifier.weight(1f)) { if (editing == null || editId != null) vm.show(back) else reset() }
             PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
                 val v = vehicle ?: return@PillButton
                 val lit = l?.let { Math.round(it * 100) / 100.0 }
@@ -188,11 +211,11 @@ fun FuelScreen(vm: MainViewModel) {
                     val e = editing
                     val f = Fuel(id = e?.id ?: 0, vehicleId = v.id, date = date, place = place, odo = odo, gasType = gas, liters = lit, unitPrice = p)
                     if (e == null) vm.db.fuel().insert(f) else vm.db.fuel().update(f)
-                    reset(); vm.toast("保存しました")
+                    finish(); vm.toast("保存しました")
                 }
             }
         }
-        if (list.isNotEmpty()) {
+        if (editId == null && list.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))
             Text("これまでの記録(タップで編集)", color = Muted, fontSize = 12.sp)
             list.forEach { f ->
@@ -200,15 +223,59 @@ fun FuelScreen(vm: MainViewModel) {
                     "${Fmt.date(f.date)}  ${f.liters?.let { "%.2f".format(Locale.US, it) } ?: "-"} L  ${f.amountYen?.let { "¥" + "%,d".format(Locale.US, it) } ?: ""}",
                     listOf(f.place, f.gasType, f.odo?.let { "ODO ${Fmt.odo(it)} km" } ?: "").filter { it.isNotEmpty() }.joinToString("・"),
                 ) {
-                    editing = f; date = f.date; place = f.place; odo = f.odo ?: 0; gas = f.gasType
-                    liters = f.liters?.let { "%.2f".format(Locale.US, it) } ?: ""
-                    price = f.unitPrice?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: ""
+                    edit(f)
                 }
             }
         }
         Spacer(Modifier.height(40.dp))
     }
 }
+
+// ---------- 整備履歴の一覧 ----------
+
+@Composable
+fun ServiceHistoryScreen(vm: MainViewModel, item: String?) {
+    val vehicle by vm.vehicle.collectAsState()
+    val flow = remember(vehicle?.id, item) {
+        vehicle?.let { v ->
+            combine(vm.db.maintenance().observe(v.id), vm.db.fuel().observe(v.id)) { m, f -> ServiceHistory.merge(m, f, item) }
+        } ?: flowOf(emptyList())
+    }
+    val list by flow.collectAsState(initial = null)
+    val here = Sheet.ServiceHistoryList(item)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SheetHeader("整備履歴の一覧", "‹ 閉じる", { vm.show(null) })
+        Choice("表示する項目", listOf(ALL_ITEMS) + ServiceHistory.items, item ?: ALL_ITEMS, { t -> vm.show(Sheet.ServiceHistoryList(t.takeIf { it != ALL_ITEMS })) })
+        val records = list ?: return@Column
+        if (records.isEmpty()) {
+            Text(if (item == null) "整備・給油の記録はまだありません" else "${item}の記録はまだありません", color = Muted)
+            return@Column
+        }
+        Text(listOfNotNull(vehicle?.name?.ifEmpty { null }, "${records.size}件", "タップで編集").joinToString("・"), color = Muted, fontSize = 12.sp)
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(records, key = { "${it.item}-${it.id}" }) { r ->
+                val odo = r.odo?.let { "ODO ${Fmt.odo(it)} km" }
+                val sub = when (r) {
+                    is ServiceRecord.Service -> listOf(odo, r.record.note)
+                    is ServiceRecord.Refuel -> listOf(
+                        odo, r.record.liters?.let { "%.2f L".format(Locale.US, it) },
+                        r.record.amountYen?.let { "¥" + "%,d".format(Locale.US, it) }, r.record.place,
+                    )
+                }
+                RecordRow("${Fmt.date(r.date)}  ${r.item}", sub.filterNot { it.isNullOrEmpty() }.joinToString("・")) {
+                    vm.show(
+                        when (r) {
+                            is ServiceRecord.Service -> Sheet.MaintenanceForm(r.item, r.id, here)
+                            is ServiceRecord.Refuel -> Sheet.FuelForm(r.id, here)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private const val ALL_ITEMS = "すべて"
 
 // ---------- 車両 ----------
 
