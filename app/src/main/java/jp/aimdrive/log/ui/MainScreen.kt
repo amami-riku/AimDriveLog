@@ -184,7 +184,7 @@ private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
         is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item, sheet.editId, sheet.back)
         is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back)
-        is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet.item)
+        is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet)
         is Sheet.Export -> ExportScreen(vm)
         is Sheet.Report -> ReportScreen(vm, sheet.driveId, sheet.back)
         is Sheet.Licenses -> LicensesScreen(vm)
