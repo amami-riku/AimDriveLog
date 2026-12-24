@@ -118,6 +118,9 @@ interface TrackDao {
 
 @Dao
 interface MaintenanceDao {
+    @Query("SELECT * FROM maintenance WHERE vehicleId = :vehicleId AND item = :item ORDER BY date DESC, id DESC LIMIT 1")
+    fun observeLatest(vehicleId: Long, item: String): Flow<Maintenance?>
+
     @Query("SELECT * FROM maintenance WHERE vehicleId = :vehicleId AND item = :item ORDER BY date DESC, id DESC")
     fun observeItem(vehicleId: Long, item: String): Flow<List<Maintenance>>
 
@@ -145,6 +148,9 @@ interface MaintenanceDao {
 
 @Dao
 interface FuelDao {
+    @Query("SELECT * FROM fuel WHERE vehicleId = :vehicleId ORDER BY date DESC, id DESC LIMIT 1")
+    fun observeLatest(vehicleId: Long): Flow<Fuel?>
+
     @Query("SELECT * FROM fuel WHERE vehicleId = :vehicleId ORDER BY date DESC, id DESC")
     fun observe(vehicleId: Long): Flow<List<Fuel>>
 

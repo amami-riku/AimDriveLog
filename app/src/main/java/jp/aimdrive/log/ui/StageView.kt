@@ -44,6 +44,8 @@ import java.io.File
 
 /** 背景の表示に渡す値。 */
 data class StageState(
+    /** 現在地と天気がまだ分からず、本来の背景を決められない(背景を出さずに待つ) */
+    val hold: Boolean,
     val theme: String,
     val wx: String,
     val pref: String,
@@ -150,6 +152,7 @@ fun StageView(state: StageState, onSwipe: (Int) -> Unit, modifier: Modifier = Mo
     LaunchedEffect(state, ready) {
         if (!ready) return@LaunchedEffect
         val o = JSONObject().apply {
+            put("hold", state.hold)
             put("theme", state.theme)
             put("wx", state.wx)
             put("pref", state.pref)
