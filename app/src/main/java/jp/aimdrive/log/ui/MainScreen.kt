@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.aimdrive.log.location.WeatherKinds
@@ -242,6 +243,7 @@ private fun ControlPane(vm: MainViewModel) {
 private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance: () -> Unit) {
     val running by vm.running.collectAsState()
     val odo by vm.currentOdo.collectAsState()
+    val trip by vm.trip.collectAsState()
     val aa by vm.androidAuto.collectAsState()
     val vehicle by vm.vehicle.collectAsState()
     val scope = rememberCoroutineScope()
@@ -292,19 +294,21 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 }
             }
             Column(
-                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f),
+                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.03f),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 ServiceIcons(vm, iconSize = (s * 0.075f).coerceAtLeast(22.dp))
-                // 運行中は ODO を見せない。アイコンの位置が動かないよう、場所は空けておく
+                val fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp
+                // 前回給油後の走行距離。運行中も出し、走った分だけ増える
+                MeterText("TRIP${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
+                // 運行中は ODO を見せない。アイコンと TRIP の位置が動かないよう、場所は空けておく
                 val odoShown = running == null || startedOdo != null
-                Text(
-                    "ODO${Fmt.odo(startedOdo ?: odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
-                    modifier = Modifier
+                MeterText(
+                    "ODO${Fmt.odo(startedOdo ?: odo)}km", fontSize,
+                    Modifier
                         .graphicsLayer { alpha = if (!odoShown) 0f else if (startedOdo != null) odoBlink.value else 1f }
-                        .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {})
-                        .background(Color(0x59000000), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {}),
                 )
             }
             // Power ボタン
@@ -328,6 +332,17 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
         // 車両に紐付けた Bluetooth 機器との接続状態: 未接続は黒、接続中は青
         BluetoothBadge(bt, Modifier.align(Alignment.TopStart).padding(6.dp))
     }
+}
+
+/** ODO・TRIP の表示(半透明の黒い角丸の枠) */
+@Composable
+private fun MeterText(text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+    Text(
+        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, maxLines = 1,
+        modifier = modifier
+            .background(Color(0x59000000), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+    )
 }
 
 /** Bluetooth のマーク(24×24) */

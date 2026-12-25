@@ -137,6 +137,17 @@ class LogicTest {
     }
 
     @Test
+    fun tripIsDistanceSinceLastFuel() {
+        val now = day(2026, 12, 23)
+        fun trip(last: ServiceLast?, odo: Int) = ServiceGuide.status(ServiceKind.FUEL, last, odo, now, ServiceKind.FUEL.standard).km
+        assertEquals(234, trip(ServiceLast(day(2026, 12, 1), 10_000), 10_234))
+        // 給油時の ODO が今の ODO より大きいとき(給油記録を先に入れたとき)は 0
+        assertEquals(0, trip(ServiceLast(day(2026, 12, 1), 10_050), 10_000))
+        assertEquals(null, trip(null, 10_000))
+        assertEquals(null, trip(ServiceLast(day(2026, 12, 1), null), 10_000))
+    }
+
+    @Test
     fun serviceIsDueByDistanceOrPeriod() {
         val now = day(2026, 12, 23)
         fun due(k: ServiceKind, last: ServiceLast?, odo: Int, l: ServiceLimit = k.standard) = ServiceGuide.status(k, last, odo, now, l).due

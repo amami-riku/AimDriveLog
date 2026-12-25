@@ -132,6 +132,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ServiceKind.entries.map { k -> ServiceGuide.status(k, last[k], odo, now, s.serviceLimits[k] ?: k.standard) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** 前回給油後の走行距離 TRIP(km)。今の ODO − 前回給油時の ODO。給油記録がないときは null。 */
+    val trip: StateFlow<Int?> = service.map { list -> list.firstOrNull { it.kind == ServiceKind.FUEL }?.km }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _ambient = MutableStateFlow(AmbientState())
     val ambient: StateFlow<AmbientState> = _ambient.asStateFlow()
 
