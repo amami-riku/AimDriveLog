@@ -234,21 +234,30 @@ fun FuelScreen(vm: MainViewModel, editId: Long? = null, back: Sheet? = null, ini
 // ---------- 整備履歴の一覧 ----------
 
 @Composable
-fun ServiceHistoryScreen(vm: MainViewModel, item: String?) {
+fun ServiceHistoryScreen(vm: MainViewModel, here: Sheet.ServiceHistoryList) {
     val vehicle by vm.vehicle.collectAsState()
-    val flow = remember(vehicle?.id, item) {
+    val flow = remember(vehicle?.id) {
         vehicle?.let { v ->
-            combine(vm.db.maintenance().observe(v.id), vm.db.fuel().observe(v.id)) { m, f -> ServiceHistory.merge(m, f, item) }
+            combine(vm.db.maintenance().observe(v.id), vm.db.fuel().observe(v.id)) { m, f -> ServiceHistory.merge(m, f) }
         } ?: flowOf(emptyList())
     }
-    val list by flow.collectAsState(initial = null)
-    val here = Sheet.ServiceHistoryList(item)
+    val all by flow.collectAsState(initial = null)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetHeader("整備履歴の一覧", "‹ 閉じる", { vm.show(null) })
-        Choice("表示する項目", listOf(ALL_ITEMS) + ServiceHistory.items, item ?: ALL_ITEMS, { t -> vm.show(Sheet.ServiceHistoryList(t.takeIf { it != ALL_ITEMS })) })
-        val records = list ?: return@Column
+        SheetHeader("整備履歴の一覧", "‹ 閉じる") { vm.show(null) }
+        val years = (ServiceHistory.years(all.orEmpty()) + listOfNotNull(here.year)).distinct().sortedDescending()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Choice(
+                "年", listOf(ALL_ITEMS) + years.map { "${it}年" }, here.year?.let { "${it}年" } ?: ALL_ITEMS,
+                { t -> vm.show(here.copy(year = years.firstOrNull { "${it}年" == t })) }, Modifier.weight(1f),
+            )
+            Choice(
+                "表示する項目", listOf(ALL_ITEMS) + ServiceHistory.items, here.item ?: ALL_ITEMS,
+                { t -> vm.show(here.copy(item = t.takeIf { it != ALL_ITEMS })) }, Modifier.weight(1f),
+            )
+        }
+        val records = ServiceHistory.filter(all ?: return@Column, here.item, here.year)
         if (records.isEmpty()) {
-            Text(if (item == null) "整備・給油の記録はまだありません" else "${item}の記録はまだありません", color = Muted)
+            Text(if (all.isNullOrEmpty()) "整備・給油の記録はまだありません" else "条件に合う記録はありません", color = Muted)
             return@Column
         }
         Text(listOfNotNull(vehicle?.name?.ifEmpty { null }, "${records.size}件", "タップで編集").joinToString("・"), color = Muted, fontSize = 12.sp)

@@ -47,8 +47,8 @@ sealed interface Sheet {
     data object Settings : Sheet
     data object Vehicles : Sheet
     data class VehicleEdit(val vehicleId: Long?) : Sheet
-    /** 整備履歴の一覧。item は絞り込む項目名(null はすべて)。 */
-    data class ServiceHistoryList(val item: String? = null) : Sheet
+    /** 整備履歴の一覧。item は絞り込む項目名、year は絞り込む年(null はすべて)。 */
+    data class ServiceHistoryList(val item: String? = null, val year: Int? = null) : Sheet
     /** editId を渡すと、その記録の編集だけをして back に戻る(整備履歴の一覧から開いたとき) */
     data class MaintenanceForm(val item: String, val editId: Long? = null, val back: Sheet? = null) : Sheet
     /** odo は新しい記録の給油時ODO の初期値(null は前回運行終了時の ODO) */
