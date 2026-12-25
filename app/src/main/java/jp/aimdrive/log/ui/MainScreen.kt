@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import jp.aimdrive.log.location.WeatherKinds
@@ -123,7 +124,7 @@ fun MainScreen(vm: MainViewModel) {
                     Box(Modifier.fillMaxSize().background(Panel).padding(16.dp)) {
                         when (val s = sheet) {
                             is Sheet.StartForm -> DriveRecordForm(vm, start = true, editDriveId = null)
-                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, editDriveId = null)
+                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, editDriveId = null, thenFuel = s.thenFuel)
                             is Sheet.EditStart -> DriveRecordForm(vm, start = true, editDriveId = s.driveId)
                             else -> {}
                         }
@@ -183,7 +184,7 @@ private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
         is Sheet.Vehicles -> VehiclesScreen(vm)
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
         is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item, sheet.editId, sheet.back)
-        is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back)
+        is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back, sheet.odo)
         is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet)
         is Sheet.Export -> ExportScreen(vm)
         is Sheet.Report -> ReportScreen(vm, sheet.driveId, sheet.back)
@@ -242,6 +243,7 @@ private fun ControlPane(vm: MainViewModel) {
 private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance: () -> Unit) {
     val running by vm.running.collectAsState()
     val odo by vm.currentOdo.collectAsState()
+    val trip by vm.trip.collectAsState()
     val aa by vm.androidAuto.collectAsState()
     val vehicle by vm.vehicle.collectAsState()
     val scope = rememberCoroutineScope()
@@ -292,19 +294,21 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 }
             }
             Column(
-                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.06f),
+                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.02f),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 ServiceIcons(vm, iconSize = (s * 0.075f).coerceAtLeast(22.dp))
-                // 運行中は ODO を見せない。アイコンの位置が動かないよう、場所は空けておく
+                val fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp
+                // 前回給油後の走行距離。運行中も出し、走った分だけ増える
+                MeterText("TRIP${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
+                // 運行中は ODO を見せない。アイコンと TRIP の位置が動かないよう、場所は空けておく
                 val odoShown = running == null || startedOdo != null
-                Text(
-                    "ODO${Fmt.odo(startedOdo ?: odo)}km", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp,
-                    modifier = Modifier
+                MeterText(
+                    "ODO${Fmt.odo(startedOdo ?: odo)}km", fontSize,
+                    Modifier
                         .graphicsLayer { alpha = if (!odoShown) 0f else if (startedOdo != null) odoBlink.value else 1f }
-                        .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {})
-                        .background(Color(0x59000000), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {}),
                 )
             }
             // Power ボタン
@@ -313,7 +317,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 Box(Modifier.fillMaxSize().border(5.dp, ringColor, CircleShape))
                 ImageButton("btn/power.webp", "運行開始・終了", Modifier.fillMaxSize().padding(6.dp).clip(CircleShape)) {
                     when {
-                        running != null -> vm.show(Sheet.EndForm)
+                        running != null -> vm.show(Sheet.EndForm())
                         aa && vehicle?.androidAutoLinked == true -> vm.autoStart()
                         else -> vm.show(Sheet.StartForm)
                     }
@@ -328,6 +332,17 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
         // 車両に紐付けた Bluetooth 機器との接続状態: 未接続は黒、接続中は青
         BluetoothBadge(bt, Modifier.align(Alignment.TopStart).padding(6.dp))
     }
+}
+
+/** ODO・TRIP の表示(半透明の黒い角丸の枠) */
+@Composable
+private fun MeterText(text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+    Text(
+        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * 1.25f, maxLines = 1,
+        modifier = modifier
+            .background(Color(0x59000000), RoundedCornerShape(10.dp))
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
+    )
 }
 
 /** Bluetooth のマーク(24×24) */
@@ -378,7 +393,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
                         row.forEach { (img, label, item) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 ImageButton(img, label, Modifier.size(cell)) {
-                                    vm.show(if (item == null) Sheet.FuelForm() else Sheet.MaintenanceForm(item))
+                                    if (item == null) vm.openFuel() else vm.show(Sheet.MaintenanceForm(item))
                                 }
                                 Text(label, color = Color.White, fontSize = 12.sp)
                             }
