@@ -124,7 +124,7 @@ fun MainScreen(vm: MainViewModel) {
                     Box(Modifier.fillMaxSize().background(Panel).padding(16.dp)) {
                         when (val s = sheet) {
                             is Sheet.StartForm -> DriveRecordForm(vm, start = true, editDriveId = null)
-                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, editDriveId = null)
+                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, editDriveId = null, thenFuel = s.thenFuel)
                             is Sheet.EditStart -> DriveRecordForm(vm, start = true, editDriveId = s.driveId)
                             else -> {}
                         }
@@ -184,7 +184,7 @@ private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
         is Sheet.Vehicles -> VehiclesScreen(vm)
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
         is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item, sheet.editId, sheet.back)
-        is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back)
+        is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back, sheet.odo)
         is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet.item)
         is Sheet.Export -> ExportScreen(vm)
         is Sheet.Report -> ReportScreen(vm, sheet.driveId, sheet.back)
@@ -317,7 +317,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 Box(Modifier.fillMaxSize().border(5.dp, ringColor, CircleShape))
                 ImageButton("btn/power.webp", "運行開始・終了", Modifier.fillMaxSize().padding(6.dp).clip(CircleShape)) {
                     when {
-                        running != null -> vm.show(Sheet.EndForm)
+                        running != null -> vm.show(Sheet.EndForm())
                         aa && vehicle?.androidAutoLinked == true -> vm.autoStart()
                         else -> vm.show(Sheet.StartForm)
                     }
@@ -393,7 +393,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
                         row.forEach { (img, label, item) ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 ImageButton(img, label, Modifier.size(cell)) {
-                                    vm.show(if (item == null) Sheet.FuelForm() else Sheet.MaintenanceForm(item))
+                                    if (item == null) vm.openFuel() else vm.show(Sheet.MaintenanceForm(item))
                                 }
                                 Text(label, color = Color.White, fontSize = 12.sp)
                             }

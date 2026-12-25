@@ -39,7 +39,8 @@ import kotlinx.coroutines.launch
 /** 画面に重ねて出す入力画面・一覧など。 */
 sealed interface Sheet {
     data object StartForm : Sheet
-    data object EndForm : Sheet
+    /** thenFuel は、運行終了を記録したら続けて給油記録の入力画面を開く */
+    data class EndForm(val thenFuel: Boolean = false) : Sheet
     data class EditStart(val driveId: Long) : Sheet
     data class DayList(val dayStart: Long) : Sheet
     data class EditDrive(val driveId: Long, val dayStart: Long?) : Sheet
@@ -50,7 +51,8 @@ sealed interface Sheet {
     data class ServiceHistoryList(val item: String? = null) : Sheet
     /** editId を渡すと、その記録の編集だけをして back に戻る(整備履歴の一覧から開いたとき) */
     data class MaintenanceForm(val item: String, val editId: Long? = null, val back: Sheet? = null) : Sheet
-    data class FuelForm(val editId: Long? = null, val back: Sheet? = null) : Sheet
+    /** odo は新しい記録の給油時ODO の初期値(null は前回運行終了時の ODO) */
+    data class FuelForm(val editId: Long? = null, val back: Sheet? = null, val odo: Int? = null) : Sheet
     data object Export : Sheet
     data class Report(val driveId: Long, val back: Sheet?) : Sheet
     data object Licenses : Sheet
@@ -186,8 +188,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _androidAuto.value = connected
         if (was == connected) return
         if (!connected) {
-            if (running.value != null) show(Sheet.EndForm)
-        } else if (_sheet.value is Sheet.EndForm) {
+            // 給油のために運行終了記録を入力しているところなら、そのまま続ける
+            if (running.value != null && _sheet.value !is Sheet.EndForm) show(Sheet.EndForm())
+        } else if (_sheet.value == Sheet.EndForm()) {
             show(null)
         }
     }
@@ -291,7 +294,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun endDrive(d: DriveDraft) {
+    /** 給油記録を付ける。表示中の車両で運行中なら、先に運行終了記録を入力してもらう。 */
+    fun openFuel() {
+        val r = running.value
+        show(if (r != null && r.vehicleId == vehicle.value?.id) Sheet.EndForm(thenFuel = true) else Sheet.FuelForm())
+    }
+
+    /** 運行終了を記録する。thenFuel なら、続けて給油記録の入力画面を開く。 */
+    fun endDrive(d: DriveDraft, thenFuel: Boolean = false) {
         viewModelScope.launch {
             val r = db.drives().running() ?: return@launch
             db.drives().update(
@@ -302,7 +312,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             DriveTrackingService.stop(getApplication())
             startedOdo.value = null
-            show(null)
+            show(if (thenFuel) Sheet.FuelForm(odo = d.odo) else null)
             // 記録はアプリ内に保存済み。設定がオンなら CSV と走行レポートを保存先フォルダへ書き出す(オフラインなら後で)
             AutoExport.onDriveFinished(getApplication(), r.id)
         }

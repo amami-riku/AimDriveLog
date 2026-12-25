@@ -148,7 +148,7 @@ fun MaintenanceScreen(vm: MainViewModel, item: String, editId: Long? = null, bac
 // ---------- 給油記録 ----------
 
 @Composable
-fun FuelScreen(vm: MainViewModel, editId: Long? = null, back: Sheet? = null) {
+fun FuelScreen(vm: MainViewModel, editId: Long? = null, back: Sheet? = null, initialOdo: Int? = null) {
     val vehicle by vm.vehicle.collectAsState()
     val odoNow by vm.currentOdo.collectAsState()
     val flow = remember(vehicle?.id) { vehicle?.let { vm.db.fuel().observe(it.id) } ?: flowOf(emptyList()) }
@@ -156,7 +156,7 @@ fun FuelScreen(vm: MainViewModel, editId: Long? = null, back: Sheet? = null) {
     var editing by remember { mutableStateOf<Fuel?>(null) }
     var date by remember { mutableStateOf(Fmt.dayStart(System.currentTimeMillis())) }
     var place by remember { mutableStateOf("") }
-    var odo by remember { mutableStateOf(odoNow) }
+    var odo by remember { mutableStateOf(initialOdo ?: odoNow) }
     var gas by remember { mutableStateOf(GasTypes.all.first()) }
     var liters by remember { mutableStateOf("") }
     var price by remember { mutableStateOf("") }

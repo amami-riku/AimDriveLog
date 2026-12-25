@@ -72,7 +72,7 @@ fun Choice(label: String, options: List<String>, selected: String, onSelect: (St
  * editDriveId を渡すと、その運行の開始記録を編集する(鉛筆ボタン)。
  */
 @Composable
-fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?) {
+fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenFuel: Boolean = false) {
     var draft by remember { mutableStateOf<DriveDraft?>(null) }
     var editing by remember { mutableStateOf<Drive?>(null) }
     val running by vm.running.collectAsState()
@@ -96,6 +96,7 @@ fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?) {
     val w = if (start) "開始" else "終了"
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SheetHeader("運行${w}記録" + if (editDriveId != null) "の編集" else "")
+        if (thenFuel) Text("先に運行を終了します。続けて給油記録に進みます", color = Green, fontSize = 13.sp)
         if (d == null) {
             Text("読み込み中…", color = Muted)
             return@Column
@@ -139,7 +140,7 @@ fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?) {
                     else -> scope.launch {
                         val r = running
                         if (r != null && d.odo < r.startOdo) vm.toast("終了ODOが開始ODOより小さくなっています")
-                        else vm.endDrive(d)
+                        else vm.endDrive(d, thenFuel)
                     }
                 }
             }
