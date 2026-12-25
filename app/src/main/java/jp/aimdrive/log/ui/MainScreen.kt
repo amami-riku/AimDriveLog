@@ -294,7 +294,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 }
             }
             Column(
-                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.03f),
+                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.02f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -338,10 +338,10 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
 @Composable
 private fun MeterText(text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
     Text(
-        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, maxLines = 1,
+        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * 1.25f, maxLines = 1,
         modifier = modifier
             .background(Color(0x59000000), RoundedCornerShape(10.dp))
-            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 2.dp),
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
     )
 }
 
