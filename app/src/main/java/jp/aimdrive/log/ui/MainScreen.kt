@@ -184,7 +184,7 @@ private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
         is Sheet.MaintenanceForm -> MaintenanceScreen(vm, sheet.item, sheet.editId, sheet.back)
         is Sheet.FuelForm -> FuelScreen(vm, sheet.editId, sheet.back)
-        is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet.item)
+        is Sheet.ServiceHistoryList -> ServiceHistoryScreen(vm, sheet)
         is Sheet.Export -> ExportScreen(vm)
         is Sheet.Report -> ReportScreen(vm, sheet.driveId, sheet.back)
         is Sheet.Licenses -> LicensesScreen(vm)
@@ -369,7 +369,7 @@ private fun MaintenancePage(vm: MainViewModel, onBack: () -> Unit) {
         Triple("btn/garage.webp", "その他整備", jp.aimdrive.log.data.MaintenanceItems.OTHER),
     )
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        SheetHeader("整備記録", "‹ メインへ", onBack, "履歴一覧 ›") { vm.show(Sheet.ServiceHistoryList()) }
+        SheetHeader("整備記録", "‹ メインへ", "履歴一覧 ›", { vm.show(Sheet.ServiceHistoryList()) }, onBack)
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val cell = minOf(maxWidth / 3.6f, maxHeight / 2.7f)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly) {

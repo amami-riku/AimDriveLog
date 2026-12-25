@@ -123,7 +123,7 @@ fun PillButton(text: String, kind: BtnKind, modifier: Modifier = Modifier, enabl
 }
 
 @Composable
-fun SheetHeader(title: String, back: String? = null, onBack: (() -> Unit)? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+fun SheetHeader(title: String, back: String? = null, action: String? = null, onAction: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (back != null && onBack != null) {
             SmallButton(back, onClick = onBack)

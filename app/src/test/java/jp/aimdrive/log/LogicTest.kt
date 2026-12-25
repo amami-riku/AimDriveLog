@@ -164,13 +164,17 @@ class LogicTest {
         val f = listOf(
             Fuel(id = 1, vehicleId = 1, date = d2, odo = 200),
             Fuel(id = 2, vehicleId = 1, date = d1, odo = 150),
+            Fuel(id = 3, vehicleId = 1, date = day(2025, 12, 31), odo = 50),
         )
-        fun rows(item: String?) = ServiceHistory.merge(m, f, item).map { it.item to it.id }
+        fun rows(item: String?, year: Int? = null) = ServiceHistory.filter(ServiceHistory.merge(m, f), item, year).map { it.item to it.id }
         assertEquals(
-            listOf(ServiceHistory.FUEL to 1L, MaintenanceItems.WASH to 2L, ServiceHistory.FUEL to 2L, MaintenanceItems.OIL to 1L),
+            listOf(ServiceHistory.FUEL to 1L, MaintenanceItems.WASH to 2L, ServiceHistory.FUEL to 2L, MaintenanceItems.OIL to 1L, ServiceHistory.FUEL to 3L),
             rows(null),
         )
-        assertEquals(listOf(ServiceHistory.FUEL to 1L, ServiceHistory.FUEL to 2L), rows(ServiceHistory.FUEL))
+        assertEquals(listOf(ServiceHistory.FUEL to 1L, ServiceHistory.FUEL to 2L), rows(ServiceHistory.FUEL, 2026))
+        assertEquals(listOf(ServiceHistory.FUEL to 3L), rows(null, 2025))
+        assertEquals(emptyList<Pair<String, Long>>(), rows(MaintenanceItems.OIL, 2025))
+        assertEquals(listOf(2026, 2025), ServiceHistory.years(ServiceHistory.merge(m, f)))
         assertEquals(listOf(MaintenanceItems.OIL to 1L), rows(MaintenanceItems.OIL))
         assertEquals(emptyList<Pair<String, Long>>(), rows(MaintenanceItems.TIRE))
     }
