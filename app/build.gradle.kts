@@ -16,6 +16,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // OneDrive 接続用の Microsoft アプリ登録のクライアントID(秘密の値ではない)。空なら接続ボタンは使えない。
+        buildConfigField("String", "ONEDRIVE_CLIENT_ID", "\"${providers.gradleProperty("onedriveClientId").getOrElse("").trim()}\"")
     }
 
     // 端末に直接インストール(サイドロード)するための署名鍵。
@@ -85,4 +88,6 @@ dependencies {
     // 運行終了後の自動エクスポート(オフライン中は待って、つながったら書き出す)
     implementation(libs.androidx.work.runtime)
     testImplementation(libs.junit)
+    // android.jar の org.json は単体テストでは動かないので、本物を使う
+    testImplementation(libs.json)
 }

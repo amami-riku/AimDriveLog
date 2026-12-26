@@ -14,7 +14,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import jp.aimdrive.log.data.AppDatabase
+import jp.aimdrive.log.data.AppSettings
 import jp.aimdrive.log.data.Prefs
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,17 +27,19 @@ import java.util.concurrent.TimeUnit
  * 運行終了後の自動エクスポート。
  *
  * 運行終了記録はアプリ内(Room)に先に保存し、運行の ID を「未送信」に積んでから、WorkManager で
- * 保存先フォルダ(端末のフォルダ選択で選んだフォルダ。Google ドライブも可)へ
+ * 設定で選んだ出力先(端末のフォルダ選択で選んだフォルダ、または OneDrive のアプリ専用フォルダ)へ
  * 運行記録の CSV と走行レポートの JPG を書き出す。
  *
  * - ネットワークにつながっているときだけ動く(走行レポートの地図と、ドライブへの書き込みに要るため)。
  *   オフラインで運行を終えても、つながった時点で自動で書き出す。アプリを閉じていても、端末を再起動しても続く。
  * - 書き出せなかったら間隔を空けて再試行し、書き出せるまで未送信に残す。
  * - 書き出した運行には autoExportedAt の印を付ける(手動の「未エクスポートの記録だけ」から外れる。「前回分を戻す」では外さない)。
- * - 同じ名前のファイルがフォルダにあれば書き直さない(途中で失敗してやり直したときに二重にしない)。
+ * - 同じ名前のファイルがフォルダにあれば書き直さない。OneDrive では同じ名前を置き換える(途中で失敗してやり直したときに二重にしない)。
  */
 object AutoExport {
     private const val WORK = "autoExport"
+    const val DEST_FOLDER = "folder"
+    const val DEST_ONEDRIVE = "onedrive"
 
     /** 運行終了記録を保存した直後に呼ぶ。自動エクスポートがオフなら何もしない。 */
     fun onDriveFinished(context: Context, driveId: Long) {
@@ -49,7 +53,7 @@ object AutoExport {
     fun schedule(context: Context, replace: Boolean = false) {
         val prefs = Prefs.get(context)
         val s = prefs.settings.value
-        if (!s.autoExport || s.exportFolderUri == null || prefs.autoExportPending.value.isEmpty()) return
+        if (!s.autoExport || !isReady(context, s) || prefs.autoExportPending.value.isEmpty()) return
         val req = OneTimeWorkRequestBuilder<AutoExportWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
@@ -58,6 +62,24 @@ object AutoExport {
         WorkManager.getInstance(context).enqueueUniqueWork(
             WORK, if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.APPEND_OR_REPLACE, req,
         )
+    }
+
+    /** 出力先が決まっているか(フォルダを選んである、または OneDrive に接続してある) */
+    fun isReady(context: Context, s: AppSettings): Boolean =
+        if (s.exportDest == DEST_ONEDRIVE) OneDrive.get(context).folder.value != null else s.exportFolderUri != null
+
+    /** 出力先を切り替える。未送信は新しい出力先へ書き出す。 */
+    fun setDest(context: Context, dest: String) {
+        val prefs = Prefs.get(context)
+        if (prefs.settings.value.exportDest == dest) return
+        prefs.update { it.copy(exportDest = dest) }
+        prefs.setAutoExportError(null)
+        schedule(context, replace = true)
+    }
+
+    fun onOneDriveConnected(context: Context) {
+        Prefs.get(context).setAutoExportError(null)
+        schedule(context, replace = true)
     }
 
     /** フォルダ選択の結果を保存する(書き込み権限をアプリの再起動後も持ち続ける) */
@@ -111,19 +133,21 @@ class AutoExportWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val ctx = applicationContext
         val prefs = Prefs.get(ctx)
         val s = prefs.settings.value
-        val folder = s.exportFolderUri
-        if (!s.autoExport || folder == null) return Result.success()
-        if (!AutoExport.hasPermission(ctx, folder)) {
+        if (!s.autoExport || !AutoExport.isReady(ctx, s)) return Result.success()
+        val oneDrive = s.exportDest == AutoExport.DEST_ONEDRIVE
+        val tree = if (oneDrive) null else Uri.parse(s.exportFolderUri)
+        if (tree != null && !AutoExport.hasPermission(ctx, tree.toString())) {
             prefs.setAutoExportError("保存先フォルダに書き込めません。設定でフォルダを選び直してください")
             return Result.failure()
         }
-        val tree = Uri.parse(folder)
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val parent = tree?.let { DocumentsContract.buildDocumentUriUsingTree(it, DocumentsContract.getTreeDocumentId(it)) }
+        fun put(f: File, mime: String) = if (parent == null) OneDrive.get(ctx).upload(f, mime) else copyTo(parent, f, mime)
         val db = AppDatabase.get(ctx)
         val work = File(ctx.cacheDir, "autoexport").apply { mkdirs() }
 
         val existing = try {
-            childNames(tree)
+            // OneDrive は同じ名前を置き換えるので、先に調べなくてよい
+            if (tree == null) mutableSetOf() else childNames(tree)
         } catch (e: Exception) {
             return fail(prefs, "保存先フォルダを開けません(オフラインか、フォルダが消えた可能性があります)")
         }
@@ -140,7 +164,7 @@ class AutoExportWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 if (csvName !in existing) {
                     val f = File(work, csvName)
                     Csv.write(f, Exporter.drivesTable(listOf(d), listOfNotNull(v).associateBy { it.id }))
-                    copyTo(parent, f, Exporter.MIME_CSV)
+                    put(f, Exporter.MIME_CSV)
                     existing += csvName
                     f.delete()
                 }
@@ -156,12 +180,26 @@ class AutoExportWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     val f = File(work, jpgName)
                     f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                     bmp.recycle()
-                    copyTo(parent, f, Exporter.MIME_JPG)
+                    put(f, Exporter.MIME_JPG)
                     existing += jpgName
                     f.delete()
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OneDriveAuthException) {
+                // サインインし直すまで直らないので、再試行せず未送信に残す
+                prefs.setAutoExportError("OneDrive のサインインが切れました。設定で OneDrive に接続し直してください")
+                return Result.failure()
             } catch (e: Exception) {
-                return fail(prefs, "保存先フォルダに書き出せませんでした。あとで再送します")
+                return fail(
+                    prefs,
+                    when {
+                        !oneDrive -> "保存先フォルダに書き出せませんでした。あとで再送します"
+                        e is OneDriveHttpException && e.status == 507 -> "OneDrive の空き容量が足りません。空きを作ると、あとで再送します"
+                        e is OneDriveHttpException -> "OneDrive に書き出せませんでした(${e.status})。あとで再送します"
+                        else -> "OneDrive に書き出せませんでした。あとで再送します"
+                    },
+                )
             }
             // 手動エクスポートの「未エクスポートの記録だけ」で二重に出さないよう印を付ける
             db.drives().markAutoExported(id, System.currentTimeMillis())

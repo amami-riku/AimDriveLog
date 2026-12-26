@@ -18,6 +18,8 @@ data class AppSettings(
     val vehicleId: Long = 0,
     /** 運行終了記録の保存後に、運行記録の CSV と走行レポートを保存先フォルダへ自動で書き出す */
     val autoExport: Boolean = false,
+    /** 自動エクスポートの出力先。folder(端末のフォルダ選択で選んだフォルダ)/ onedrive */
+    val exportDest: String = "folder",
     /** 自動エクスポートの保存先フォルダ(端末のフォルダ選択で選んだ tree URI)。null は未設定。 */
     val exportFolderUri: String? = null,
     /** 保存先フォルダの表示名 */
@@ -39,6 +41,7 @@ class Prefs(context: Context) {
         roadTilt = sp.getFloat("roadTilt", 0f),
         vehicleId = sp.getLong("vehicleId", 0),
         autoExport = sp.getBoolean("autoExport", false),
+        exportDest = sp.getString("exportDest", "folder") ?: "folder",
         exportFolderUri = sp.getString("exportFolderUri", null),
         exportFolderName = sp.getString("exportFolderName", null),
         serviceLimits = ServiceKind.entries.associateWith { k ->
@@ -56,6 +59,7 @@ class Prefs(context: Context) {
             .putFloat("roadTilt", n.roadTilt)
             .putLong("vehicleId", n.vehicleId)
             .putBoolean("autoExport", n.autoExport)
+            .putString("exportDest", n.exportDest)
             .putString("exportFolderUri", n.exportFolderUri)
             .putString("exportFolderName", n.exportFolderName)
             .apply {

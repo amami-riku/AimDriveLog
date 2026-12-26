@@ -59,6 +59,7 @@ import jp.aimdrive.log.data.ServiceHistory
 import jp.aimdrive.log.data.ServiceRecord
 import jp.aimdrive.log.data.Vehicle
 import jp.aimdrive.log.export.AutoExport
+import jp.aimdrive.log.export.OneDrive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -452,6 +453,13 @@ private fun AutoExportSettings(vm: MainViewModel) {
     val s by vm.settings.collectAsState()
     val pending by vm.prefs.autoExportPending.collectAsState()
     val error by vm.prefs.autoExportError.collectAsState()
+    val scope = rememberCoroutineScope()
+    val oneDriveFolder by OneDrive.get(ctx).folder.collectAsState()
+    val toOneDrive = s.exportDest == AutoExport.DEST_ONEDRIVE
+    fun connectOneDrive() {
+        if (!OneDrive.available) vm.toast("このバージョンでは、まだ OneDrive に接続できません")
+        else runCatching { OneDrive.get(ctx).startSignIn(ctx) }.onFailure { vm.toast("ブラウザを開けませんでした") }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) {
             if (s.exportFolderUri == null) vm.updateSettings { it.copy(autoExport = false) }
@@ -469,16 +477,45 @@ private fun AutoExportSettings(vm: MainViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("運行終了後に自動でエクスポート", color = Color.White)
-                Text("運行終了記録を保存したら、運行記録のCSVと走行レポート(JPG)を保存先フォルダへ書き出します", color = Muted, fontSize = 11.sp)
+                Text("運行終了記録を保存したら、運行記録のCSVと走行レポート(JPG)を出力先へ書き出します", color = Muted, fontSize = 11.sp)
             }
             Switch(s.autoExport, { on ->
                 vm.updateSettings { it.copy(autoExport = on) }
                 if (on) {
-                    if (s.exportFolderUri == null) picker.launch(null) else AutoExport.schedule(ctx)
+                    when {
+                        AutoExport.isReady(ctx, s) -> AutoExport.schedule(ctx)
+                        toOneDrive -> connectOneDrive()
+                        else -> picker.launch(null)
+                    }
                 }
             })
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        FieldLabel("出力先")
+        Segmented(
+            listOf(AutoExport.DEST_FOLDER to "フォルダ", AutoExport.DEST_ONEDRIVE to "OneDrive"), s.exportDest,
+            { AutoExport.setDest(ctx, it) },
+        )
+        if (toOneDrive) Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("OneDrive", color = Color.White)
+                Text(
+                    oneDriveFolder?.let { "接続中(「アプリ」フォルダの中の「$it」に保存)" }
+                        ?: "未接続(Microsoft アカウントでサインインします。アプリが読み書きするのは専用フォルダの中だけです)",
+                    color = if (oneDriveFolder == null) Muted else Ink, fontSize = if (oneDriveFolder == null) 11.sp else 13.sp,
+                )
+            }
+            if (oneDriveFolder == null || error != null) SmallButton(if (oneDriveFolder == null) "接続" else "接続し直す") { connectOneDrive() }
+            if (oneDriveFolder != null) {
+                Spacer(Modifier.width(8.dp))
+                SmallButton("解除") {
+                    // 送信中は終わるまで待つので、画面を止めないよう裏で行う
+                    scope.launch {
+                        withContext(Dispatchers.IO) { OneDrive.get(ctx).disconnect() }
+                        vm.toast("OneDrive との接続を解除しました(保存したファイルは残ります)")
+                    }
+                }
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("保存先フォルダ", color = Color.White)
                 Text(
@@ -501,7 +538,7 @@ private fun AutoExportSettings(vm: MainViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallButton("今すぐ再送") {
                     if (!s.autoExport) vm.toast("自動エクスポートをオンにしてください")
-                    else if (s.exportFolderUri == null) vm.toast("保存先フォルダを選んでください")
+                    else if (!AutoExport.isReady(ctx, s)) vm.toast(if (toOneDrive) "OneDrive に接続してください" else "保存先フォルダを選んでください")
                     else { AutoExport.schedule(ctx, replace = true); vm.toast("再送を予約しました。ネットにつながると書き出します") }
                 }
                 SmallButton("未送信を消す") {

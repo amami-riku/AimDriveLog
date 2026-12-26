@@ -29,6 +29,20 @@
             </intent-filter>
         </activity>
 
+        <!-- OneDrive に接続するときの、Microsoft のサインイン画面からの戻り先 -->
+        <activity
+            android:name=".export.OneDriveAuthActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="jp.aimdrive.log" android:host="onedrive-auth" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".location.DriveTrackingService"
             android:exported="false"
