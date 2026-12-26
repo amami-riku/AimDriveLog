@@ -43,7 +43,10 @@ sealed interface Sheet {
     data class EndForm(val thenFuel: Boolean = false) : Sheet
     data class EditStart(val driveId: Long) : Sheet
     data class DayList(val dayStart: Long) : Sheet
-    data class EditDrive(val driveId: Long, val dayStart: Long?) : Sheet
+    /** 1か月分の運行履歴の一覧。ym は 年×12+月(0〜11) */
+    data class MonthList(val ym: Int) : Sheet
+    /** back は編集を終えたら戻る一覧 */
+    data class EditDrive(val driveId: Long, val back: Sheet?) : Sheet
     data object Settings : Sheet
     data object Vehicles : Sheet
     data class VehicleEdit(val vehicleId: Long?) : Sheet

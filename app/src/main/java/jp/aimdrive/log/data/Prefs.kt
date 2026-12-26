@@ -24,6 +24,8 @@ data class AppSettings(
     val exportFolderName: String? = null,
     /** 給油・交換の目安(距離・期間)。初期値は標準値。 */
     val serviceLimits: Map<ServiceKind, ServiceLimit> = ServiceGuide.standards,
+    /** ドラムの数字が変わるたびに小さく振動させる */
+    val drumHaptic: Boolean = true,
 )
 
 class Prefs(context: Context) {
@@ -44,6 +46,7 @@ class Prefs(context: Context) {
         serviceLimits = ServiceKind.entries.associateWith { k ->
             ServiceLimit(sp.getInt("guide_${k.name}_km", k.standard.km), sp.getInt("guide_${k.name}_months", k.standard.months))
         },
+        drumHaptic = sp.getBoolean("drumHaptic", true),
     )
 
     fun update(f: (AppSettings) -> AppSettings) {
@@ -58,6 +61,7 @@ class Prefs(context: Context) {
             .putBoolean("autoExport", n.autoExport)
             .putString("exportFolderUri", n.exportFolderUri)
             .putString("exportFolderName", n.exportFolderName)
+            .putBoolean("drumHaptic", n.drumHaptic)
             .apply {
                 n.serviceLimits.forEach { (k, l) ->
                     putInt("guide_${k.name}_km", l.km)

@@ -436,6 +436,13 @@ fun SettingsScreen(vm: MainViewModel) {
             },
         )
         PillButton("車両の管理(追加・編集・削除)", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Vehicles) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("ドラムのバイブ", color = Color.White)
+                Text("ドラムをスワイプして数字が変わるたびに小さく振動します。スマホ本体の設定で「タッチ操作のバイブ」がオフのときは振動しません", color = Muted, fontSize = 11.sp)
+            }
+            Switch(s.drumHaptic, { on -> vm.updateSettings { it.copy(drumHaptic = on) } })
+        }
         ServiceGuideSettings(vm)
         PillButton("データのエクスポート", BtnKind.Ng, Modifier.fillMaxWidth()) { vm.show(Sheet.Export) }
         AutoExportSettings(vm)

@@ -1,6 +1,7 @@
 package jp.aimdrive.log.ui
 
 import android.graphics.BitmapFactory
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,20 +26,28 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -89,16 +99,16 @@ fun ImageButton(path: String, label: String, modifier: Modifier = Modifier, enab
 
 /** 黒い縁取りの小さなボタン(画面イメージの「‹ メインへ」など)。 */
 @Composable
-fun SmallButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SmallButton(text: String, modifier: Modifier = Modifier, padding: Dp = 14.dp, onClick: () -> Unit) {
     Box(
         modifier
             .background(Color(0xFF2C2D30), RoundedCornerShape(12.dp))
             .border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = padding),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color(0xFFF5F5F5), fontSize = 13.sp) }
+    ) { Text(text, color = Color(0xFFF5F5F5), fontSize = 13.sp, maxLines = 1) }
 }
 
 enum class BtnKind { Ok, End, Ng, Danger }
@@ -199,8 +209,21 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     }
 }
 
+/** ドラムの数字が変わるたびに小さく振動させるか(アプリ設定) */
+val LocalDrumHaptic = staticCompositionLocalOf { true }
+
+/** ドラムの1段の高さ。指をこれだけ動かすと数字が1つ変わる */
+private val DrumStep = 24.dp
+
+/** ドラッグ量 acc(px)を、変わる段数(上へ動かすと +)と残りの量に分ける。 */
+fun drumSteps(acc: Float, stepPx: Float): Pair<Int, Float> {
+    val n = -(acc / stepPx).toInt()
+    return n to acc + n * stepPx
+}
+
 /**
- * ドラム(上下にドラッグ、または上下の数字をタップで1段ずつ)。
+ * ドラム。上下のスワイプで数字を変える(タップでは変わらない)。
+ * 上へスワイプすると next、下へスワイプすると prev の側へ進む。その先がないときは prev・next を空にする。
  * 繰り上がり・繰り下がりは onStep 側で値をまとめて動かすことで表す。
  */
 @Composable
@@ -212,31 +235,59 @@ fun Drum(
     width: Dp = 48.dp,
     label: String? = null,
 ) {
-    val stepPx = with(LocalDensity.current) { 22.dp.toPx() }
+    val stepPx = with(LocalDensity.current) { DrumStep.toPx() }
     var acc by remember { mutableFloatStateOf(0f) }
+    val view = LocalView.current
+    // ドラッグの処理は最初の1回だけ作られるので、いつも最新の値を見るようにする
+    val haptic by rememberUpdatedState(LocalDrumHaptic.current)
+    val step by rememberUpdatedState(onStep)
+    val hasPrev by rememberUpdatedState(prev.isNotEmpty())
+    val hasNext by rememberUpdatedState(next.isNotEmpty())
+    var dragging by remember { mutableStateOf(false) }
+    // 数字を動かした回数と、画面に反映し終えた回数。反映前に次を動かすと古い値から計算してしまうので、反映を待つ
+    var sent by remember { mutableIntStateOf(0) }
+    var shown by remember { mutableIntStateOf(0) }
+
+    /** たまったドラッグ量の分だけ数字を動かす */
+    fun settle() {
+        if (sent != shown) return
+        // 端まで来たら、それ以上は動かさない
+        if (if (acc > 0) !hasPrev else !hasNext) acc = 0f
+        val (n, rest) = drumSteps(acc, stepPx)
+        acc = if (dragging) rest else 0f
+        if (n != 0) {
+            sent++
+            step(n)
+            if (haptic) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+    LaunchedEffect(sent) { shown = sent; settle() }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(
-            Modifier.width(width)
-                .background(Color(0x14FFFFFF), RoundedCornerShape(8.dp))
+        Box(
+            Modifier.width(width).height(66.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0x14FFFFFF))
                 .border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(8.dp))
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(onDragEnd = { acc = 0f }) { change, dy ->
+                .pointerInput(stepPx) {
+                    detectVerticalDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = { dragging = false; settle() },
+                        onDragCancel = { dragging = false; settle() },
+                    ) { change, dy ->
                         change.consume()
                         acc += dy
-                        while (kotlin.math.abs(acc) >= stepPx) {
-                            val n = if (acc > 0) -1 else 1
-                            acc += n * stepPx
-                            onStep(n)
-                        }
+                        settle()
                     }
                 },
-            horizontalAlignment = Alignment.CenterHorizontally,
+            contentAlignment = Alignment.Center,
         ) {
-            Text(prev, color = Color(0x66FFFFFF), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().height(18.dp).clickable { onStep(-1) }, textAlign = TextAlign.Center)
-            Box(Modifier.fillMaxWidth().height(30.dp).background(Color(0x0FFFFFFF)), contentAlignment = Alignment.Center) {
-                Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.fillMaxWidth().height(30.dp).background(Color(0x0FFFFFFF)))
+            // 数字は指の動きに合わせて動く
+            Box(Modifier.fillMaxSize().graphicsLayer { translationY = acc }, contentAlignment = Alignment.Center) {
+                Text(prev, color = Color(0x66FFFFFF), fontSize = 12.sp, maxLines = 1, modifier = Modifier.offset(y = -DrumStep))
+                Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(next, color = Color(0x66FFFFFF), fontSize = 12.sp, maxLines = 1, modifier = Modifier.offset(y = DrumStep))
             }
-            Text(next, color = Color(0x66FFFFFF), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().height(18.dp).clickable { onStep(1) }, textAlign = TextAlign.Center)
         }
         if (label != null) {
             Spacer(Modifier.width(3.dp))
@@ -274,6 +325,12 @@ fun DateTimeDrums(millis: Long, onChange: (Long) -> Unit, withTime: Boolean = tr
     }
 }
 
+/** ODO を p の位で n 段動かす。0〜999,999 を超える分は動かさない。 */
+fun odoStep(odo: Int, p: Int, n: Int): Int {
+    val k = n.coerceIn(-(odo / p), (jp.aimdrive.log.data.MAX_ODO - odo) / p)
+    return odo + k * p
+}
+
 /** ODO のドラム(6桁・1桁ずつ、繰り上がりあり、0〜999,999)。 */
 @Composable
 fun OdoDrums(odo: Int, onChange: (Int) -> Unit) {
@@ -286,7 +343,7 @@ fun OdoDrums(odo: Int, onChange: (Int) -> Unit) {
                 value = ((odo / p) % 10).toString(),
                 prev = if (ok(-1)) (((odo - p) / p) % 10).toString() else "",
                 next = if (ok(1)) (((odo + p) / p) % 10).toString() else "",
-                onStep = { n -> if (ok(n)) onChange(odo + n * p) },
+                onStep = { n -> onChange(odoStep(odo, p, n)) },
                 width = 30.dp,
             )
             if (k == 3) Text(",", color = Ink.copy(alpha = .8f), fontSize = 15.sp)

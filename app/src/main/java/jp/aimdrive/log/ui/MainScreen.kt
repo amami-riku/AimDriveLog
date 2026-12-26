@@ -166,7 +166,7 @@ fun MainScreen(vm: MainViewModel) {
 
 /** 戻るボタンで戻る先 */
 fun backOf(s: Sheet?): Sheet? = when (s) {
-    is Sheet.EditDrive -> s.dayStart?.let { Sheet.DayList(it) }
+    is Sheet.EditDrive -> s.back
     is Sheet.Report -> s.back
     is Sheet.MaintenanceForm -> s.back
     is Sheet.FuelForm -> s.back
@@ -179,7 +179,8 @@ fun backOf(s: Sheet?): Sheet? = when (s) {
 private fun FullSheet(vm: MainViewModel, sheet: Sheet?) {
     when (sheet) {
         is Sheet.DayList -> DayListScreen(vm, sheet.dayStart)
-        is Sheet.EditDrive -> DriveEditScreen(vm, sheet.driveId, sheet.dayStart)
+        is Sheet.MonthList -> MonthListScreen(vm, sheet.ym)
+        is Sheet.EditDrive -> DriveEditScreen(vm, sheet.driveId, sheet.back)
         is Sheet.Settings -> SettingsScreen(vm)
         is Sheet.Vehicles -> VehiclesScreen(vm)
         is Sheet.VehicleEdit -> VehicleEditScreen(vm, sheet.vehicleId)
