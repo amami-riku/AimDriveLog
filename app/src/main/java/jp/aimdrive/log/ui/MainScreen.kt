@@ -244,6 +244,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
     val running by vm.running.collectAsState()
     val odo by vm.currentOdo.collectAsState()
     val trip by vm.trip.collectAsState()
+    val driveTrip by vm.driveTrip.collectAsState()
     val aa by vm.androidAuto.collectAsState()
     val vehicle by vm.vehicle.collectAsState()
     val scope = rememberCoroutineScope()
@@ -293,15 +294,18 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                     if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
                 }
             }
+            // 3段の表示とアイコンが Power ボタンに重ならないよう、右下の隅に寄せて右端をそろえる
             Column(
-                Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.02f),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp),
+                horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 ServiceIcons(vm, iconSize = (s * 0.075f).coerceAtLeast(22.dp))
                 val fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp
+                // 運行開始後に走った距離の概算。運行していないときは「-」
+                MeterText("運行中TRIP${driveTrip?.let { Fmt.tripKm(it) } ?: "-"}km", fontSize)
                 // 前回給油後の走行距離。運行中も出し、走った分だけ増える
-                MeterText("TRIP${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
+                MeterText("給油後TRIP${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
                 // 運行中は ODO を見せない。アイコンと TRIP の位置が動かないよう、場所は空けておく
                 val odoShown = running == null || startedOdo != null
                 MeterText(
@@ -341,7 +345,7 @@ private fun MeterText(text: String, fontSize: TextUnit, modifier: Modifier = Mod
         text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * 1.25f, maxLines = 1,
         modifier = modifier
             .background(Color(0x59000000), RoundedCornerShape(10.dp))
-            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
+            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 1.dp),
     )
 }
 

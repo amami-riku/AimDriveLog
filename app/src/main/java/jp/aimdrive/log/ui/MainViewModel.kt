@@ -134,7 +134,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ServiceKind.entries.map { k -> ServiceGuide.status(k, last[k], odo, now, s.serviceLimits[k] ?: k.standard) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** 前回給油後の走行距離 TRIP(km)。今の ODO − 前回給油時の ODO。給油記録がないときは null。 */
+    /** 運行中TRIP: 運行開始後に走った距離の概算(m)。運行していないとき(ほかの車両の運行中も)は null。 */
+    val driveTrip: StateFlow<Double?> = combine(vehicle, running) { v, r -> r?.takeIf { it.vehicleId == v?.id }?.trackMeters }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** 給油後TRIP: 前回給油後の走行距離(km)。今の ODO − 前回給油時の ODO。給油記録がないときは null。 */
     val trip: StateFlow<Int?> = service.map { list -> list.firstOrNull { it.kind == ServiceKind.FUEL }?.km }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 

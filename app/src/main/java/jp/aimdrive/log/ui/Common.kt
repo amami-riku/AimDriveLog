@@ -319,6 +319,8 @@ object Fmt {
         return "${date(t)}($wd)"
     }
     fun odo(km: Int): String = "%,d".format(Locale.US, km)
+    /** m を km の小数第1位までにする。メーターと同じく、0.1km に満たない分は切り捨てる。 */
+    fun tripKm(meters: Double): String = "%,d.%d".format(Locale.US, (meters / 100).toLong() / 10, (meters / 100).toLong() % 10)
     fun elapsed(sec: Long): String = "%02d°%02d'%02d\"".format(sec / 3600, (sec / 60) % 60, sec % 60)
     fun minutes(min: Long): String = if (min >= 60) "${min / 60}時間${min % 60}分" else "${min}分"
 
