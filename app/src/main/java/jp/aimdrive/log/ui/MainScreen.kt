@@ -100,7 +100,7 @@ fun MainScreen(vm: MainViewModel) {
         temp = ambient.weather?.tempC,
         carUrl = StageAssets.vehicleImageUrl(vehicle?.imageFile),
     )
-    val paneSheet = sheet is Sheet.StartForm || sheet is Sheet.EndForm || sheet is Sheet.EditStart
+    val paneSheet = sheet is Sheet.StartForm || sheet is Sheet.EndForm
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF111111))) {
         val landscape = maxWidth > maxHeight
@@ -123,9 +123,8 @@ fun MainScreen(vm: MainViewModel) {
                 AnimatedVisibility(paneSheet, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                     Box(Modifier.fillMaxSize().background(Panel).padding(16.dp)) {
                         when (val s = sheet) {
-                            is Sheet.StartForm -> DriveRecordForm(vm, start = true, editDriveId = null)
-                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, editDriveId = null, thenFuel = s.thenFuel)
-                            is Sheet.EditStart -> DriveRecordForm(vm, start = true, editDriveId = s.driveId)
+                            is Sheet.StartForm -> DriveRecordForm(vm, start = true)
+                            is Sheet.EndForm -> DriveRecordForm(vm, start = false, thenFuel = s.thenFuel)
                             else -> {}
                         }
                     }
@@ -246,7 +245,6 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
     val trip by vm.trip.collectAsState()
     val aa by vm.androidAuto.collectAsState()
     val vehicle by vm.vehicle.collectAsState()
-    val scope = rememberCoroutineScope()
     var elapsed by remember { mutableLongStateOf(0L) }
     LaunchedEffect(running?.id) {
         while (true) {
@@ -282,17 +280,12 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
             val side = s * 0.25f
             ImageButton("btn/records.webp", "運行履歴", Modifier.align(Alignment.TopStart).offset(x = maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onHistory)
             ImageButton("btn/double_wrench.webp", "整備記録", Modifier.align(Alignment.TopEnd).offset(x = -maxWidth * 0.04f, y = maxHeight * 0.06f).size(side), onClick = onMaintenance)
+            // Android Auto 接続中でも、入力画面で内容を確かめてから運行を開始できる(Powerボタンは入力画面を省略する)
             ImageButton(
-                "btn/pencil.webp", "運行開始記録の編集",
+                "btn/pencil.webp", "運行開始記録の入力",
                 Modifier.align(Alignment.BottomStart).offset(x = maxWidth * 0.04f, y = -maxHeight * 0.06f).size(side),
                 enabled = running == null,
-            ) {
-                scope.launch {
-                    val v = vehicle ?: return@launch
-                    val last = vm.db.drives().lastFinished(v.id)
-                    if (last == null) vm.toast("編集できる運行記録がありません") else vm.show(Sheet.EditStart(last.id))
-                }
-            }
+            ) { vm.show(Sheet.StartForm) }
             Column(
                 Modifier.align(Alignment.BottomEnd).offset(x = -maxWidth * 0.02f, y = -maxHeight * 0.02f),
                 horizontalAlignment = Alignment.CenterHorizontally,
