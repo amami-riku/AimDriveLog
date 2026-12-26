@@ -67,35 +67,24 @@ fun Choice(label: String, options: List<String>, selected: String, onSelect: (St
     }
 }
 
-/**
- * 運行開始記録・運行終了記録の入力画面(コントロール部に下から出る)。
- * editDriveId を渡すと、その運行の開始記録を編集する(鉛筆ボタン)。
- */
+/** 運行開始記録・運行終了記録の入力画面(コントロール部に下から出る)。 */
 @Composable
-fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenFuel: Boolean = false) {
+fun DriveRecordForm(vm: MainViewModel, start: Boolean, thenFuel: Boolean = false) {
     var draft by remember { mutableStateOf<DriveDraft?>(null) }
-    var editing by remember { mutableStateOf<Drive?>(null) }
     val running by vm.running.collectAsState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(start, editDriveId) {
-        if (editDriveId != null) {
-            val d = vm.db.drives().get(editDriveId) ?: return@LaunchedEffect
-            editing = d
-            draft = DriveDraft(d.startAt, d.startLat, d.startLon, d.startAddress, d.startName, d.startWeather, d.startTemp, d.startOdo, loading = false)
-        } else {
-            val base = if (start) vm.startDraft() else vm.endDraft()
-            draft = base
-            draft = vm.fillLocation(base).let { filled ->
-                // 取得中にユーザーが入力した値は残す
-                val cur = draft ?: base
-                filled.copy(at = cur.at, odo = cur.odo, name = cur.name.ifEmpty { filled.name })
-            }
+    LaunchedEffect(start) {
+        val base = if (start) vm.startDraft() else vm.endDraft()
+        draft = base
+        draft = vm.fillLocation(base).let { filled ->
+            // 取得中にユーザーが入力した値は残す
+            val cur = draft ?: base
+            filled.copy(at = cur.at, odo = cur.odo, name = cur.name.ifEmpty { filled.name })
         }
     }
     val d = draft
     val w = if (start) "開始" else "終了"
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetHeader("運行${w}記録" + if (editDriveId != null) "の編集" else "")
+        SheetHeader("運行${w}記録")
         if (thenFuel) Text("先に運行を終了します。続けて給油記録に進みます", color = Green, fontSize = 13.sp)
         if (d == null) {
             Text("読み込み中…", color = Muted)
@@ -127,21 +116,12 @@ fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenF
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton("キャンセル", BtnKind.Ng, Modifier.weight(1f)) { vm.show(null) }
-            PillButton(if (editDriveId != null) "保存" else "運行$w", if (start) BtnKind.Ok else BtnKind.End, Modifier.weight(1f)) {
-                val e = editing
+            PillButton("運行$w", if (start) BtnKind.Ok else BtnKind.End, Modifier.weight(1f)) {
+                val r = running
                 when {
-                    e != null -> vm.updateDrive(
-                        e.copy(
-                            startAt = d.at, startAddress = d.address, startName = d.name, startWeather = d.weather,
-                            startTemp = d.temp, startOdo = d.odo,
-                        )
-                    )
                     start -> vm.startDrive(d)
-                    else -> scope.launch {
-                        val r = running
-                        if (r != null && d.odo < r.startOdo) vm.toast("終了ODOが開始ODOより小さくなっています")
-                        else vm.endDrive(d, thenFuel)
-                    }
+                    r != null && d.odo < r.startOdo -> vm.toast("終了ODOが開始ODOより小さくなっています")
+                    else -> vm.endDrive(d, thenFuel)
                 }
             }
         }
