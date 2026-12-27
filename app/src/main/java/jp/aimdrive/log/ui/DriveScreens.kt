@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -38,12 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Calendar
+import java.util.Locale
 import jp.aimdrive.log.data.Drive
 import jp.aimdrive.log.location.WeatherKinds
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import java.util.Locale
 
 /** プルダウン */
 @Composable
@@ -67,35 +69,24 @@ fun Choice(label: String, options: List<String>, selected: String, onSelect: (St
     }
 }
 
-/**
- * 運行開始記録・運行終了記録の入力画面(コントロール部に下から出る)。
- * editDriveId を渡すと、その運行の開始記録を編集する(鉛筆ボタン)。
- */
+/** 運行開始記録・運行終了記録の入力画面(コントロール部に下から出る)。 */
 @Composable
-fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenFuel: Boolean = false) {
+fun DriveRecordForm(vm: MainViewModel, start: Boolean, thenFuel: Boolean = false) {
     var draft by remember { mutableStateOf<DriveDraft?>(null) }
-    var editing by remember { mutableStateOf<Drive?>(null) }
     val running by vm.running.collectAsState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(start, editDriveId) {
-        if (editDriveId != null) {
-            val d = vm.db.drives().get(editDriveId) ?: return@LaunchedEffect
-            editing = d
-            draft = DriveDraft(d.startAt, d.startLat, d.startLon, d.startAddress, d.startName, d.startWeather, d.startTemp, d.startOdo, loading = false)
-        } else {
-            val base = if (start) vm.startDraft() else vm.endDraft()
-            draft = base
-            draft = vm.fillLocation(base).let { filled ->
-                // 取得中にユーザーが入力した値は残す
-                val cur = draft ?: base
-                filled.copy(at = cur.at, odo = cur.odo, name = cur.name.ifEmpty { filled.name })
-            }
+    LaunchedEffect(start) {
+        val base = if (start) vm.startDraft() else vm.endDraft()
+        draft = base
+        draft = vm.fillLocation(base).let { filled ->
+            // 取得中にユーザーが入力した値は残す
+            val cur = draft ?: base
+            filled.copy(at = cur.at, odo = cur.odo, name = cur.name.ifEmpty { filled.name })
         }
     }
     val d = draft
     val w = if (start) "開始" else "終了"
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetHeader("運行${w}記録" + if (editDriveId != null) "の編集" else "")
+        SheetHeader("運行${w}記録")
         if (thenFuel) Text("先に運行を終了します。続けて給油記録に進みます", color = Green, fontSize = 13.sp)
         if (d == null) {
             Text("読み込み中…", color = Muted)
@@ -127,21 +118,12 @@ fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenF
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton("キャンセル", BtnKind.Ng, Modifier.weight(1f)) { vm.show(null) }
-            PillButton(if (editDriveId != null) "保存" else "運行$w", if (start) BtnKind.Ok else BtnKind.End, Modifier.weight(1f)) {
-                val e = editing
+            PillButton("運行$w", if (start) BtnKind.Ok else BtnKind.End, Modifier.weight(1f)) {
+                val r = running
                 when {
-                    e != null -> vm.updateDrive(
-                        e.copy(
-                            startAt = d.at, startAddress = d.address, startName = d.name, startWeather = d.weather,
-                            startTemp = d.temp, startOdo = d.odo,
-                        )
-                    )
                     start -> vm.startDrive(d)
-                    else -> scope.launch {
-                        val r = running
-                        if (r != null && d.odo < r.startOdo) vm.toast("終了ODOが開始ODOより小さくなっています")
-                        else vm.endDrive(d, thenFuel)
-                    }
+                    r != null && d.odo < r.startOdo -> vm.toast("終了ODOが開始ODOより小さくなっています")
+                    else -> vm.endDrive(d, thenFuel)
                 }
             }
         }
@@ -150,6 +132,12 @@ fun DriveRecordForm(vm: MainViewModel, start: Boolean, editDriveId: Long?, thenF
 }
 
 // ---------- 運行履歴(カレンダー) ----------
+
+/** 月は「年×12+月(0〜11)」の通し番号 ym で扱う */
+fun monthLabel(ym: Int) = "${ym / 12}年${ym % 12 + 1}月"
+
+/** その月の1日 0:00 */
+fun monthStart(ym: Int): Long = Calendar.getInstance().apply { clear(); set(ym / 12, ym % 12, 1) }.timeInMillis
 
 @Composable
 fun CalendarPage(vm: MainViewModel, onBack: () -> Unit) {
@@ -160,25 +148,25 @@ fun CalendarPage(vm: MainViewModel, onBack: () -> Unit) {
     }
     val y = ym / 12
     val m = ym % 12
-    val monthStart = remember(ym) { Calendar.getInstance().apply { clear(); set(y, m, 1) }.timeInMillis }
-    val monthEnd = remember(ym) { Calendar.getInstance().apply { clear(); set(y, m, 1); add(Calendar.MONTH, 1) }.timeInMillis }
     val drivesFlow = remember(vehicle?.id, ym) {
-        vehicle?.let { vm.db.drives().observeRange(it.id, monthStart, monthEnd) } ?: flowOf(emptyList())
+        vehicle?.let { vm.db.drives().observeRange(it.id, monthStart(ym), monthStart(ym + 1)) } ?: flowOf(emptyList())
     }
     val drives by drivesFlow.collectAsState(initial = emptyList())
     val days = drives.map { Calendar.getInstance().apply { timeInMillis = it.startAt }.get(Calendar.DAY_OF_MONTH) }.toSet()
     val today = Calendar.getInstance()
-    fun label(v: Int) = "${v / 12}年${v % 12 + 1}月"
 
     Column(Modifier.fillMaxSize().padding(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SmallButton("◀") { ym -= 12 }
-            Spacer(Modifier.width(6.dp))
-            Drum(label(ym), label(ym - 1), label(ym + 1), { ym += it }, width = 118.dp)
-            Spacer(Modifier.width(6.dp))
-            SmallButton("▶") { ym += 12 }
+            SmallButton("◀", padding = 9.dp) { ym -= 12 }
+            Spacer(Modifier.width(5.dp))
+            Drum(monthLabel(ym), monthLabel(ym - 1), monthLabel(ym + 1), { ym += it }, width = 112.dp)
+            Spacer(Modifier.width(5.dp))
+            SmallButton("▶", padding = 9.dp) { ym += 12 }
+            Spacer(Modifier.width(5.dp))
+            // 表示中の月の運行履歴を一覧で見る
+            SmallButton("一覧", padding = 10.dp) { vm.show(Sheet.MonthList(ym)) }
             Spacer(Modifier.weight(1f))
-            SmallButton("メインへ ›", onClick = onBack)
+            SmallButton("メインへ ›", padding = 9.dp, onClick = onBack)
         }
         Spacer(Modifier.height(8.dp))
         val first = (Calendar.getInstance().apply { clear(); set(y, m, 1) }.get(Calendar.DAY_OF_WEEK) + 5) % 7 // 月曜始まり
@@ -227,34 +215,65 @@ fun DayListScreen(vm: MainViewModel, dayStart: Long) {
         vehicle?.let { vm.db.drives().observeRange(it.id, dayStart, dayStart + 86_400_000L) } ?: flowOf(emptyList())
     }
     val list by flow.collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
     val c = Calendar.getInstance().apply { timeInMillis = dayStart }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SheetHeader("${c.get(Calendar.MONTH) + 1}月${c.get(Calendar.DAY_OF_MONTH)}日の運行履歴", "‹ 閉じる") { vm.show(null) }
         if (list.isEmpty()) Text("この日の運行履歴はありません", color = Muted)
-        list.forEach { d ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(
-                    Modifier.weight(1f)
-                        .background(Color(0x12FFFFFF), RoundedCornerShape(10.dp))
-                        .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
-                        .clickable { vm.show(Sheet.EditDrive(d.id, dayStart)) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${Fmt.time(d.startAt)}–${d.endAt?.let { Fmt.time(it) } ?: "運行中"}", color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.width(10.dp))
-                        Text(routeName(d), color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(d.distanceKm?.let { "$it km" } ?: "", color = Color.White)
-                    }
-                    Text("${vehicle?.name ?: ""}|タップで編集", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
-                }
-                if (!d.running) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SideAction("KML共有") { scope.launch { jp.aimdrive.log.export.Exporter.shareKmlOfDrive(vm, d) } }
-                        SideAction("レポート") { vm.show(Sheet.Report(d.id, Sheet.DayList(dayStart))) }
-                    }
-                }
+        list.forEach { DriveRow(vm, it, Sheet.DayList(dayStart)) }
+    }
+}
+
+/** 1か月分の運行履歴の一覧(新しい順。日付ごとに見出しを付ける) */
+@Composable
+fun MonthListScreen(vm: MainViewModel, ym: Int) {
+    val vehicle by vm.vehicle.collectAsState()
+    val flow = remember(vehicle?.id, ym) {
+        vehicle?.let { vm.db.drives().observeRange(it.id, monthStart(ym), monthStart(ym + 1)) } ?: flowOf(emptyList())
+    }
+    val loaded by flow.collectAsState(initial = null)
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SheetHeader("${monthLabel(ym)}の運行履歴", "‹ 閉じる") { vm.show(null) }
+        val list = loaded ?: return@Column
+        if (list.isEmpty()) {
+            Text("この月の運行履歴はありません", color = Muted)
+            return@Column
+        }
+        Text("${list.size}件・合計 ${Fmt.odo(list.sumOf { it.distanceKm ?: 0 })} km", color = Muted, fontSize = 12.sp)
+        val byDay = list.sortedByDescending { it.startAt }.groupBy { Fmt.dayStart(it.startAt) }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            byDay.forEach { (day, drives) ->
+                item(key = "day-$day") { Text(Fmt.dateWeek(day), color = Yellow, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                items(drives, key = { it.id }) { DriveRow(vm, it, Sheet.MonthList(ym)) }
+            }
+        }
+    }
+}
+
+/** 運行履歴の1件(タップで編集、右に KML 共有とレポート)。here は編集やレポートから戻る一覧。 */
+@Composable
+private fun DriveRow(vm: MainViewModel, d: Drive, here: Sheet) {
+    val vehicle by vm.vehicle.collectAsState()
+    val scope = rememberCoroutineScope()
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.weight(1f)
+                .background(Color(0x12FFFFFF), RoundedCornerShape(10.dp))
+                .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(10.dp))
+                .clickable { vm.show(Sheet.EditDrive(d.id, here)) }
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${Fmt.time(d.startAt)}–${d.endAt?.let { Fmt.time(it) } ?: "運行中"}", color = Color.White, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(10.dp))
+                Text(routeName(d), color = Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(d.distanceKm?.let { "$it km" } ?: "", color = Color.White)
+            }
+            Text("${vehicle?.name ?: ""}|タップで編集", color = Color.White.copy(alpha = .75f), fontSize = 12.sp)
+        }
+        if (!d.running) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SideAction("KML共有") { scope.launch { jp.aimdrive.log.export.Exporter.shareKmlOfDrive(vm, d) } }
+                SideAction("レポート") { vm.show(Sheet.Report(d.id, here)) }
             }
         }
     }
@@ -279,12 +298,11 @@ fun routeName(d: Drive): String {
 
 /** 運行履歴の編集(開始・終了の両方) */
 @Composable
-fun DriveEditScreen(vm: MainViewModel, driveId: Long, dayStart: Long?) {
+fun DriveEditScreen(vm: MainViewModel, driveId: Long, back: Sheet?) {
     var d by remember { mutableStateOf<Drive?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(driveId) { d = vm.db.drives().get(driveId) }
-    val back: Sheet? = dayStart?.let { Sheet.DayList(it) }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SheetHeader("運行履歴の編集", "‹ 一覧") { vm.show(back) }
         val cur = d ?: run { Text("読み込み中…", color = Muted); return@Column }
@@ -318,7 +336,7 @@ fun DriveEditScreen(vm: MainViewModel, driveId: Long, dayStart: Long?) {
                 scope.launch { jp.aimdrive.log.export.Exporter.shareKmlOfDrive(vm, cur) }
             }
             PillButton("走行レポート(JPG)を作る", BtnKind.Ng, Modifier.fillMaxWidth()) {
-                vm.show(Sheet.Report(cur.id, Sheet.EditDrive(cur.id, dayStart)))
+                vm.show(Sheet.Report(cur.id, Sheet.EditDrive(cur.id, back)))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

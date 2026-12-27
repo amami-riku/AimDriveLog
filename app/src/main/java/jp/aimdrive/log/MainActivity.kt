@@ -9,12 +9,16 @@ import androidx.activity.viewModels
 import androidx.car.app.connection.CarConnection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import jp.aimdrive.log.export.AutoExport
 import jp.aimdrive.log.export.Exporter
 import jp.aimdrive.log.location.Permissions
+import jp.aimdrive.log.ui.LocalDrumHaptic
 import jp.aimdrive.log.ui.MainScreen
 import jp.aimdrive.log.ui.MainViewModel
 import kotlinx.coroutines.launch
@@ -35,7 +39,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                MainScreen(vm)
+                val settings by vm.settings.collectAsState()
+                CompositionLocalProvider(LocalDrumHaptic provides settings.drumHaptic) {
+                    MainScreen(vm)
+                }
             }
         }
         if (!Permissions.hasLocation(this) || !vm.carBluetooth.hasPermission()) permissionLauncher.launch(Permissions.runtime)
