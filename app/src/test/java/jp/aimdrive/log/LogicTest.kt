@@ -18,6 +18,7 @@ import jp.aimdrive.log.export.Xlsx
 import jp.aimdrive.log.export.num
 import jp.aimdrive.log.location.Ambient
 import jp.aimdrive.log.location.Prefectures
+import jp.aimdrive.log.ui.Fmt
 import jp.aimdrive.log.ui.drumSteps
 import jp.aimdrive.log.ui.monthLabel
 import jp.aimdrive.log.ui.monthStart
@@ -149,6 +150,15 @@ class LogicTest {
         assertEquals(0, trip(ServiceLast(day(2026, 12, 1), 10_050), 10_000))
         assertEquals(null, trip(null, 10_000))
         assertEquals(null, trip(ServiceLast(day(2026, 12, 1), null), 10_000))
+    }
+
+    @Test
+    fun driveTripShowsOneDecimal() {
+        assertEquals("0.0", Fmt.tripKm(0.0))
+        assertEquals("0.0", Fmt.tripKm(99.9))
+        assertEquals("0.1", Fmt.tripKm(100.0))
+        assertEquals("12.3", Fmt.tripKm(12_399.0))
+        assertEquals("1,234.5", Fmt.tripKm(1_234_567.0))
     }
 
     @Test
