@@ -41,7 +41,6 @@ sealed interface Sheet {
     data object StartForm : Sheet
     /** thenFuel は、運行終了を記録したら続けて給油記録の入力画面を開く */
     data class EndForm(val thenFuel: Boolean = false) : Sheet
-    data class EditStart(val driveId: Long) : Sheet
     data class DayList(val dayStart: Long) : Sheet
     /** 1か月分の運行履歴の一覧。ym は 年×12+月(0〜11) */
     data class MonthList(val ym: Int) : Sheet
