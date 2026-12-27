@@ -18,6 +18,10 @@ import jp.aimdrive.log.export.Xlsx
 import jp.aimdrive.log.export.num
 import jp.aimdrive.log.location.Ambient
 import jp.aimdrive.log.location.Prefectures
+import jp.aimdrive.log.ui.drumSteps
+import jp.aimdrive.log.ui.monthLabel
+import jp.aimdrive.log.ui.monthStart
+import jp.aimdrive.log.ui.odoStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -188,5 +192,29 @@ class LogicTest {
         assertEquals(listOf(2026, 2025), ServiceHistory.years(ServiceHistory.merge(m, f)))
         assertEquals(listOf(MaintenanceItems.OIL to 1L), rows(MaintenanceItems.OIL))
         assertEquals(emptyList<Pair<String, Long>>(), rows(MaintenanceItems.TIRE))
+    }
+
+    @Test
+    fun drumSwipeMovesOneStepPerRow() {
+        assertEquals(0 to 23f, drumSteps(23f, 24f))
+        assertEquals(1 to -1f, drumSteps(-25f, 24f)) // 上へスワイプで次の数字
+        assertEquals(-2 to 2f, drumSteps(50f, 24f)) // 下へ速くスワイプすると一度に2つ戻る
+    }
+
+    @Test
+    fun odoStepCarriesAndStopsAtEnds() {
+        assertEquals(1000, odoStep(999, 1, 1))
+        assertEquals(900, odoStep(1000, 100, -1))
+        assertEquals(5, odoStep(25, 10, -3))
+        assertEquals(999_999, odoStep(999_998, 1, 4))
+        assertEquals(999_998, odoStep(999_998, 10, 1))
+    }
+
+    @Test
+    fun monthNumberCrossesYear() {
+        val dec = 2026 * 12 + 11
+        assertEquals("2026年12月", monthLabel(dec))
+        assertEquals("2027年1月", monthLabel(dec + 1))
+        assertEquals(day(2027, 1, 1), monthStart(dec + 1))
     }
 }
