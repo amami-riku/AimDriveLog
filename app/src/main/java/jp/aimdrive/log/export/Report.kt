@@ -75,7 +75,11 @@ object Report {
     const val W = 1080
     const val H = 1440
 
-    /** JPG の品質。実際のレポートで、90 に比べて容量が約4割減り、地図の細かい文字も読める値。 */
+    /** 書き出す JPG の大きさ。描画(W×H)の 2/3 に縮めて容量を減らす。 */
+    private const val OUT_W = W * 2 / 3
+    private const val OUT_H = H * 2 / 3
+
+    /** JPG の品質 */
     private const val JPEG_QUALITY = 70
 
     private const val MAP_TOP = 250
@@ -304,9 +308,14 @@ object Report {
         return f
     }
 
-    /** レポートの画像を JPG で書く(手動の共有と自動エクスポートで共通) */
+    /** レポートの画像を縮小して JPG で書く(手動の共有と自動エクスポートで共通)。bmp は画面のプレビューでも使うので変えない。 */
     fun writeJpeg(bmp: Bitmap, f: File) {
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        val out = Bitmap.createScaledBitmap(bmp, OUT_W, OUT_H, true)
+        try {
+            f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        } finally {
+            out.recycle()
+        }
     }
 }
 
