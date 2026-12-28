@@ -74,6 +74,10 @@ object Tiles {
 object Report {
     const val W = 1080
     const val H = 1440
+
+    /** JPG の品質。実際のレポートで、90 に比べて容量が約4割減り、地図の細かい文字も読める値。 */
+    private const val JPEG_QUALITY = 70
+
     private const val MAP_TOP = 250
     private const val MAP_H = 720
 
@@ -296,8 +300,13 @@ object Report {
     fun save(context: Context, bmp: Bitmap, d: Drive, v: Vehicle?): File {
         val dir = Exporter.dir(context)
         val f = File(dir, "AimDriveLog_走行レポート_${Exporter.safe(v?.name ?: "車両")}_${SimpleDateFormat("yyyyMMdd-HHmm", Locale.JAPAN).format(Date(d.startAt))}.jpg")
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        writeJpeg(bmp, f)
         return f
+    }
+
+    /** レポートの画像を JPG で書く(手動の共有と自動エクスポートで共通) */
+    fun writeJpeg(bmp: Bitmap, f: File) {
+        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
     }
 }
 
