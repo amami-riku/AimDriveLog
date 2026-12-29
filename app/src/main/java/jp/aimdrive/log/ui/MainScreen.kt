@@ -350,8 +350,8 @@ private fun TripMeter(label: String, value: String, fontSize: TextUnit) {
         Modifier.fillMaxWidth().meterFrame().semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        MeterLabel(label, fontSize)
-        MeterLabel(" $value", fontSize)
+        MeterLabel(label, fontSize, Modifier.alignByBaseline())
+        MeterLabel(" $value", fontSize, Modifier.alignByBaseline())
     }
 }
 
