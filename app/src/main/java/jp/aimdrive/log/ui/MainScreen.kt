@@ -308,7 +308,7 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
                 // 運行中は ODO を見せない。アイコンと TRIP の位置が動かないよう、場所は空けておく
                 val odoShown = running == null || startedOdo != null
                 MeterText(
-                    "ODO${Fmt.odo(startedOdo ?: odo)}km", fontSize,
+                    "ODO ${Fmt.odo(startedOdo ?: odo)}km", fontSize,
                     Modifier
                         .graphicsLayer { alpha = if (!odoShown) 0f else if (startedOdo != null) odoBlink.value else 1f }
                         .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {}),
