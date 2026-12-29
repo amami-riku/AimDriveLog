@@ -2,7 +2,6 @@ package jp.aimdrive.log.export
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.work.BackoffPolicy
@@ -154,7 +153,7 @@ class AutoExportWorker(context: Context, params: WorkerParameters) : CoroutineWo
                         Report.render(ctx, d, v, track, MapKind.NONE, showAddress = true)
                     }
                     val f = File(work, jpgName)
-                    f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    Report.writeJpeg(bmp, f)
                     bmp.recycle()
                     copyTo(parent, f, Exporter.MIME_JPG)
                     existing += jpgName

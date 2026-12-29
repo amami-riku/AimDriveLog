@@ -74,6 +74,14 @@ object Tiles {
 object Report {
     const val W = 1080
     const val H = 1440
+
+    /** 書き出す JPG の大きさ。描画(W×H)の 2/3 に縮めて容量を減らす。 */
+    private const val OUT_W = W * 2 / 3
+    private const val OUT_H = H * 2 / 3
+
+    /** JPG の品質 */
+    private const val JPEG_QUALITY = 70
+
     private const val MAP_TOP = 250
     private const val MAP_H = 720
 
@@ -296,8 +304,18 @@ object Report {
     fun save(context: Context, bmp: Bitmap, d: Drive, v: Vehicle?): File {
         val dir = Exporter.dir(context)
         val f = File(dir, "AimDriveLog_走行レポート_${Exporter.safe(v?.name ?: "車両")}_${SimpleDateFormat("yyyyMMdd-HHmm", Locale.JAPAN).format(Date(d.startAt))}.jpg")
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        writeJpeg(bmp, f)
         return f
+    }
+
+    /** レポートの画像を縮小して JPG で書く(手動の共有と自動エクスポートで共通)。bmp は画面のプレビューでも使うので変えない。 */
+    fun writeJpeg(bmp: Bitmap, f: File) {
+        val out = Bitmap.createScaledBitmap(bmp, OUT_W, OUT_H, true)
+        try {
+            f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        } finally {
+            out.recycle()
+        }
     }
 }
 
