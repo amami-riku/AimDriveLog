@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -296,14 +298,17 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
             ) {
                 ServiceIcons(vm, iconSize = (s * 0.075f).coerceAtLeast(22.dp))
                 val fontSize = (s.value * 0.042f).coerceAtLeast(13f).sp
-                // 運行開始後に走った距離の概算。運行していないときは「-」
-                MeterText("運行中TRIP${driveTrip?.let { Fmt.tripKm(it) } ?: "-"}km", fontSize)
-                // 前回給油後の走行距離。運行中も出し、走った分だけ増える
-                MeterText("給油後TRIP${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
+                // 2つの TRIP は広い方に幅をそろえ、項目名の先頭と値の末尾の位置を合わせる
+                Column(Modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    // 運行開始後に走った距離の概算。運行していないときは「-」
+                    TripMeter("運行中TRIP", "${driveTrip?.let { Fmt.tripKm(it) } ?: "-"}km", fontSize)
+                    // 前回給油後の走行距離。運行中も出し、走った分だけ増える
+                    TripMeter("給油後TRIP", "${trip?.let { Fmt.odo(it) } ?: "-"}km", fontSize)
+                }
                 // 運行中は ODO を見せない。アイコンと TRIP の位置が動かないよう、場所は空けておく
                 val odoShown = running == null || startedOdo != null
                 MeterText(
-                    "ODO${Fmt.odo(startedOdo ?: odo)}km", fontSize,
+                    "ODO ${Fmt.odo(startedOdo ?: odo)}km", fontSize,
                     Modifier
                         .graphicsLayer { alpha = if (!odoShown) 0f else if (startedOdo != null) odoBlink.value else 1f }
                         .then(if (odoShown) Modifier else Modifier.clearAndSetSemantics {}),
@@ -332,16 +337,34 @@ private fun MainControls(vm: MainViewModel, onHistory: () -> Unit, onMaintenance
     }
 }
 
-/** ODO・TRIP の表示(半透明の黒い角丸の枠) */
+/** ODO の表示 */
 @Composable
 private fun MeterText(text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
-    Text(
-        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * 1.25f, maxLines = 1,
-        modifier = modifier
-            .background(Color(0x59000000), RoundedCornerShape(10.dp))
-            .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 1.dp),
-    )
+    MeterLabel(text, fontSize, modifier.meterFrame())
 }
+
+/** TRIP の表示。項目名は左、値は右に寄せ、間は狭くても半角スペース1文字分空ける */
+@Composable
+private fun TripMeter(label: String, value: String, fontSize: TextUnit) {
+    Row(
+        Modifier.fillMaxWidth().meterFrame().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        MeterLabel(label, fontSize, Modifier.alignByBaseline())
+        MeterLabel(" $value", fontSize, Modifier.alignByBaseline())
+    }
+}
+
+@Composable
+private fun MeterLabel(text: String, fontSize: TextUnit, modifier: Modifier = Modifier) {
+    Text(text, modifier, color = Color.White, fontWeight = FontWeight.Bold, fontSize = fontSize, lineHeight = fontSize * 1.25f, maxLines = 1)
+}
+
+/** ODO・TRIP の枠(半透明の黒い角丸) */
+private fun Modifier.meterFrame() = this
+    .background(Color(0x59000000), RoundedCornerShape(10.dp))
+    .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(10.dp))
+    .padding(horizontal = 10.dp, vertical = 1.dp)
 
 /** Bluetooth のマーク(24×24) */
 private val BluetoothMark: ImageVector by lazy {
