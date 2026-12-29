@@ -296,67 +296,78 @@ fun routeName(d: Drive): String {
     return if (a.isEmpty() && b.isEmpty()) "" else "$a → $b"
 }
 
-/** 運行履歴の編集(開始・終了の両方) */
+/** 運行履歴の編集。開始と終了はタブで切り替え、保存は両方まとめて行う(運行中の記録は開始だけ) */
 @Composable
 fun DriveEditScreen(vm: MainViewModel, driveId: Long, back: Sheet?) {
     var d by remember { mutableStateOf<Drive?>(null) }
+    var endTab by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(driveId) { d = vm.db.drives().get(driveId) }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // 見出しとタブは固定し、その下だけをスクロールさせる
+    Column(Modifier.fillMaxSize().imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SheetHeader("運行履歴の編集", "‹ 一覧") { vm.show(back) }
         val cur = d ?: run { Text("読み込み中…", color = Muted); return@Column }
-        Text("運行開始", color = Green, fontWeight = FontWeight.Bold)
-        DateTimeDrums(cur.startAt, { d = cur.copy(startAt = it) })
-        TextIn("住所", cur.startAddress, { d = cur.copy(startAddress = it) })
-        TextIn("名称", cur.startName, { d = cur.copy(startName = it) })
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            Choice("天気", WeatherKinds.all.map { it.second }, cur.startWeather, { d = cur.copy(startWeather = it) }, Modifier.weight(1f))
-            Column { FieldLabel("気温"); TempDrum(cur.startTemp) { d = cur.copy(startTemp = it) } }
-        }
-        FieldLabel("開始ODO")
-        OdoDrums(cur.startOdo) { d = cur.copy(startOdo = it) }
         if (cur.endAt != null) {
-            Spacer(Modifier.height(6.dp))
-            Text("運行終了", color = Blue, fontWeight = FontWeight.Bold)
-            DateTimeDrums(cur.endAt, { d = cur.copy(endAt = it) })
-            TextIn("住所", cur.endAddress, { d = cur.copy(endAddress = it) })
-            TextIn("名称", cur.endName, { d = cur.copy(endName = it) })
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-                Choice("天気", WeatherKinds.all.map { it.second }, cur.endWeather, { d = cur.copy(endWeather = it) }, Modifier.weight(1f))
-                Column { FieldLabel("気温"); TempDrum(cur.endTemp) { d = cur.copy(endTemp = it) } }
-            }
-            FieldLabel("終了ODO")
-            OdoDrums(cur.endOdo ?: cur.startOdo) { d = cur.copy(endOdo = it) }
-            Text(
-                "走行距離 ${cur.distanceKm ?: 0} km・運行時間 ${Fmt.minutes(cur.minutes ?: 0)}",
-                color = Muted, fontSize = 13.sp,
-            )
-            PillButton("走行ルートをKMLで共有", BtnKind.Ng, Modifier.fillMaxWidth()) {
-                scope.launch { jp.aimdrive.log.export.Exporter.shareKmlOfDrive(vm, cur) }
-            }
-            PillButton("走行レポート(JPG)を作る", BtnKind.Ng, Modifier.fillMaxWidth()) {
-                vm.show(Sheet.Report(cur.id, Sheet.EditDrive(cur.id, back)))
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton("戻る", BtnKind.Ng, Modifier.weight(1f)) { vm.show(back) }
-            PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
-                val e = cur.endOdo
-                if (e != null && e < cur.startOdo) vm.toast("終了ODOが開始ODOより小さくなっています")
-                else if (cur.endAt != null && cur.endAt < cur.startAt) vm.toast("終了日時が開始日時より前になっています")
-                else vm.updateDrive(cur, back)
-            }
-        }
-        if (!confirmDelete) {
-            PillButton("この運行記録を削除", BtnKind.Danger, Modifier.fillMaxWidth()) { confirmDelete = true }
+            Segmented(listOf(false to "運行開始", true to "運行終了"), endTab, { endTab = it })
         } else {
-            Text("走行ルートも一緒に削除されます。よろしいですか?", color = Color(0xFFFFB4A8), fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("やめる", BtnKind.Ng, Modifier.weight(1f)) { confirmDelete = false }
-                PillButton("削除する", BtnKind.Danger, Modifier.weight(1f)) { vm.deleteDrive(cur, back) }
-            }
+            Text("運行開始", color = Green, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(40.dp))
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (cur.endAt == null || !endTab) {
+                FieldLabel("開始日時")
+                DateTimeDrums(cur.startAt, { d = cur.copy(startAt = it) })
+                TextIn("住所", cur.startAddress, { d = cur.copy(startAddress = it) })
+                TextIn("名称", cur.startName, { d = cur.copy(startName = it) })
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                    Choice("天気", WeatherKinds.all.map { it.second }, cur.startWeather, { d = cur.copy(startWeather = it) }, Modifier.weight(1f))
+                    Column { FieldLabel("気温"); TempDrum(cur.startTemp) { d = cur.copy(startTemp = it) } }
+                }
+                FieldLabel("開始ODO")
+                OdoDrums(cur.startOdo) { d = cur.copy(startOdo = it) }
+            } else {
+                FieldLabel("終了日時")
+                DateTimeDrums(cur.endAt, { d = cur.copy(endAt = it) })
+                TextIn("住所", cur.endAddress, { d = cur.copy(endAddress = it) })
+                TextIn("名称", cur.endName, { d = cur.copy(endName = it) })
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                    Choice("天気", WeatherKinds.all.map { it.second }, cur.endWeather, { d = cur.copy(endWeather = it) }, Modifier.weight(1f))
+                    Column { FieldLabel("気温"); TempDrum(cur.endTemp) { d = cur.copy(endTemp = it) } }
+                }
+                FieldLabel("終了ODO")
+                OdoDrums(cur.endOdo ?: cur.startOdo) { d = cur.copy(endOdo = it) }
+            }
+            if (cur.endAt != null) {
+                Text(
+                    "走行距離 ${cur.distanceKm ?: 0} km・運行時間 ${Fmt.minutes(cur.minutes ?: 0)}",
+                    color = Muted, fontSize = 13.sp,
+                )
+                PillButton("走行ルートをKMLで共有", BtnKind.Ng, Modifier.fillMaxWidth()) {
+                    scope.launch { jp.aimdrive.log.export.Exporter.shareKmlOfDrive(vm, cur) }
+                }
+                PillButton("走行レポート(JPG)を作る", BtnKind.Ng, Modifier.fillMaxWidth()) {
+                    vm.show(Sheet.Report(cur.id, Sheet.EditDrive(cur.id, back)))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("戻る", BtnKind.Ng, Modifier.weight(1f)) { vm.show(back) }
+                PillButton("保存", BtnKind.Ok, Modifier.weight(1f)) {
+                    val e = cur.endOdo
+                    if (e != null && e < cur.startOdo) vm.toast("終了ODOが開始ODOより小さくなっています")
+                    else if (cur.endAt != null && cur.endAt < cur.startAt) vm.toast("終了日時が開始日時より前になっています")
+                    else vm.updateDrive(cur, back)
+                }
+            }
+            if (!confirmDelete) {
+                PillButton("この運行記録を削除", BtnKind.Danger, Modifier.fillMaxWidth()) { confirmDelete = true }
+            } else {
+                Text("走行ルートも一緒に削除されます。よろしいですか?", color = Color(0xFFFFB4A8), fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("やめる", BtnKind.Ng, Modifier.weight(1f)) { confirmDelete = false }
+                    PillButton("削除する", BtnKind.Danger, Modifier.weight(1f)) { vm.deleteDrive(cur, back) }
+                }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
     }
 }
